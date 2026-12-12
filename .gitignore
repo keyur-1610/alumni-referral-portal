@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+.pnp*
+
+# Next.js / build
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# env files (commit only .env.example)
+.env
+.env.*
+!.env.example
+
+# testing
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# PWA build output
+public/sw.js
+public/workbox-*.js
+
+# logs & OS/editor
+*.log
+.DS_Store
+Thumbs.db
+.vercel
+.claude/settings.local.json
