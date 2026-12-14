@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     "src/generated/**",
     "playwright-report/**",
     "test-results/**",
+    // Editor-extension runtime files, not part of the project.
+    ".github/modernize/**",
     "coverage/**",
   ]),
 ]);
