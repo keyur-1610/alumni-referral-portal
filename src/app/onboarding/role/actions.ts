@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/lib/form-state";
 import { toFormState } from "@/server/action";
@@ -10,7 +11,9 @@ export async function chooseRoleAction(_prev: FormState, formData: FormData): Pr
   const user = await getCurrentUser();
   const state = await toFormState(() => chooseRole(user, formData.get("role")));
   if (state.status === "success") {
-    redirect(formData.get("role") === "ALUMNI" ? "/alumni/verify" : "/dashboard");
+    // The header (in the root layout) shows links for the new role.
+    revalidatePath("/", "layout");
+    redirect(formData.get("role") === "ALUMNI" ? "/alumni/verify" : "/profile");
   }
   return state;
 }
