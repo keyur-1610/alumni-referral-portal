@@ -1,0 +1,105 @@
+// Database schema. Tables use snake_case names; Prisma models use PascalCase.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  ALUMNI
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING_OTP // college email submitted, code not yet confirmed
+  PENDING_REVIEW // code confirmed, waiting for an admin
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  name            String?
+  // Null until the user picks STUDENT or ALUMNI. ADMIN is only assigned from ADMIN_EMAILS.
+  role            Role?
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  sessions             Session[]
+  verificationRequests VerificationRequest[] @relation("RequestOwner")
+  reviewedRequests     VerificationRequest[] @relation("RequestReviewer")
+
+  @@index([role])
+  @@map("users")
+}
+
+// Auth.js database sessions: deleting a row signs the user out immediately.
+model Session {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id") @db.Uuid
+  expires      DateTime
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// Auth.js login codes. Auth.js stores a hash of the code, never the code itself.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@id([identifier, token])
+  @@map("verification_tokens")
+}
+
+// Alumni verification: college email code, then admin review.
+model VerificationRequest {
+  id           String             @id @default(uuid()) @db.Uuid
+  userId       String             @map("user_id") @db.Uuid
+  collegeEmail String             @map("college_email")
+  otpHash      String?            @map("otp_hash")
+  otpExpiresAt DateTime?          @map("otp_expires_at")
+  otpAttempts  Int                @default(0) @map("otp_attempts")
+  status       VerificationStatus @default(PENDING_OTP)
+  reviewedById String?            @map("reviewed_by_id") @db.Uuid
+  reviewNote   String?            @map("review_note")
+  reviewedAt   DateTime?          @map("reviewed_at")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  user       User  @relation("RequestOwner", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("RequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  // Partial unique indexes (one open request per user; one college email per active
+  // request) are added by hand in the migration SQL because Prisma cannot express them.
+  @@index([userId])
+  @@index([status, createdAt])
+  @@index([reviewedById])
+  @@index([collegeEmail])
+  @@map("verification_requests")
+}
+
+// Fixed-window counters for rate limiting (no Redis in this stack).
+model RateLimit {
+  key         String   @id
+  count       Int
+  windowStart DateTime @map("window_start")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("rate_limits")
+}

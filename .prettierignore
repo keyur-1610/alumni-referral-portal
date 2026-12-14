@@ -1,0 +1,11 @@
+node_modules
+.next
+src/generated
+package-lock.json
+playwright-report
+test-results
+coverage
+.outbox
+
+# Editor-extension runtime files (not part of the project)
+.github/modernize/

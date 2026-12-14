@@ -31,3 +31,9 @@ public/workbox-*.js
 Thumbs.db
 .vercel
 .claude/settings.local.json
+
+# generated Prisma client
+src/generated/
+
+# local email outbox used in development and tests
+.outbox/

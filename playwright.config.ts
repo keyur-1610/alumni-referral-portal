@@ -1,0 +1,41 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const PORT = 3100;
+const TEST_DATABASE_URL =
+  process.env.TEST_DATABASE_URL ?? "postgresql://portal:portal@localhost:5433/alumni_portal_test";
+export const E2E_ADMIN_EMAIL = "admin@e2e.test";
+
+export default defineConfig({
+  testDir: "tests/e2e",
+  globalSetup: "./tests/e2e/global-setup.ts",
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: "retain-on-failure",
+  },
+  projects: [
+    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+  ],
+  webServer: {
+    // Tests run against a production build; run `npm run build` first.
+    command: `npx next start -p ${PORT}`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+    env: {
+      DATABASE_URL: TEST_DATABASE_URL,
+      AUTH_SECRET: "e2e-secret-that-is-at-least-32-characters-long",
+      AUTH_TRUST_HOST: "true",
+      APP_URL: `http://localhost:${PORT}`,
+      EMAIL_TRANSPORT: "outbox",
+      ALLOW_OUTBOX_IN_PRODUCTION: "true",
+      EMAIL_FROM: "E2E <e2e@example.com>",
+      ADMIN_EMAILS: E2E_ADMIN_EMAIL,
+    },
+  },
+});
