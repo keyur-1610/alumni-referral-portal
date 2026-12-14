@@ -13,8 +13,8 @@ test("a student signs in with their college email and chooses the student role",
 
   await page.getByLabel("I am a student").check();
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
-  await expect(page.getByRole("heading", { name: "Student account" })).toBeVisible();
+  await expect(page).toHaveURL(/\/profile/);
+  await expect(page.getByRole("heading", { name: "Your profile" })).toBeVisible();
   await expectAccessible(page);
 });
 
