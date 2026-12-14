@@ -29,19 +29,92 @@ export default async function DashboardPage() {
       </div>
       {user.role === "ADMIN" ? <AdminSummary /> : null}
       {user.role === "ALUMNI" ? <AlumniSummary user={user} /> : null}
-      {user.role === "STUDENT" ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Student account</h2>
-            </CardTitle>
-            <CardDescription>
-              Your account is ready. Profiles, alumni search and bookings are coming next.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
+      {user.role === "STUDENT" ? <StudentSummary user={user} /> : null}
+      {user.role === "ALUMNI" ? <AlumniProfileSummary user={user} /> : null}
     </div>
+  );
+}
+
+async function StudentSummary({ user }: { user: CurrentUser }) {
+  const [profile, resume] = await Promise.all([
+    db.studentProfile.findUnique({ where: { userId: user.id }, select: { userId: true } }),
+    db.resume.findFirst({
+      where: { userId: user.id, replacedAt: null, deletedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  const ready = Boolean(profile && resume);
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <h2>Your profile</h2>
+            <Badge variant={ready ? "default" : "secondary"}>
+              {ready ? "Complete" : "Incomplete"}
+            </Badge>
+          </CardTitle>
+          <CardDescription>
+            {!profile
+              ? "Fill in your profile so alumni know who you are."
+              : !resume
+                ? "Upload your resume. Alumni need it to refer you."
+                : "Your profile and resume are ready."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant={ready ? "outline" : "default"}>
+            <Link href="/profile">{ready ? "Edit profile" : "Complete profile"}</Link>
+          </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Find alumni</h2>
+          </CardTitle>
+          <CardDescription>
+            Search verified alumni by company or skill. Referral requests are coming next.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline">
+            <Link href="/alumni">Browse alumni</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
+async function AlumniProfileSummary({ user }: { user: CurrentUser }) {
+  const profile = await db.alumniProfile.findUnique({
+    where: { userId: user.id },
+    select: { company: true, openToReferrals: true },
+  });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <h2>Your profile</h2>
+          <Badge variant={profile ? "default" : "secondary"}>
+            {profile ? "Complete" : "Incomplete"}
+          </Badge>
+        </CardTitle>
+        <CardDescription>
+          {profile
+            ? profile.openToReferrals
+              ? `Students can see you are open to referrals at ${profile.company}.`
+              : "You are not open to referrals right now."
+            : "Add your company and skills so students can find you in the directory."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button asChild variant={profile ? "outline" : "default"}>
+          <Link href="/profile">{profile ? "Edit profile" : "Complete profile"}</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 
