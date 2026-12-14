@@ -1,0 +1,18 @@
+import { execSync } from "node:child_process";
+import pg from "pg";
+
+/** Fresh test database for every end-to-end run. */
+export default async function globalSetup() {
+  const url =
+    process.env.TEST_DATABASE_URL ?? "postgresql://portal:portal@localhost:5433/alumni_portal_test";
+  execSync("npx prisma migrate deploy", {
+    stdio: "inherit",
+    env: { ...process.env, DATABASE_URL: url },
+  });
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  await client.query(
+    "TRUNCATE TABLE verification_requests, sessions, verification_tokens, rate_limits, users CASCADE",
+  );
+  await client.end();
+}
