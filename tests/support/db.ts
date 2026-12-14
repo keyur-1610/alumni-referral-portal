@@ -5,7 +5,7 @@ import type { CurrentUser } from "@/server/authz";
 /** Empties every table. Call in beforeEach so tests never depend on each other. */
 export async function resetDb(): Promise<void> {
   await db.$executeRawUnsafe(
-    `TRUNCATE TABLE verification_requests, sessions, verification_tokens, rate_limits, users RESTART IDENTITY CASCADE`,
+    `TRUNCATE TABLE resumes, student_profiles, alumni_profiles, verification_requests, sessions, verification_tokens, rate_limits, users RESTART IDENTITY CASCADE`,
   );
 }
 

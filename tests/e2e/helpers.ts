@@ -39,6 +39,12 @@ export function uniqueCollegeEmail(): string {
 }
 
 export async function signIn(page: Page, email: string): Promise<void> {
+  // Each simulated user gets their own client IP, as real users would, so the
+  // whole suite does not hit the per-IP limit on login codes.
+  const octet = () => Math.floor(Math.random() * 254) + 1;
+  await page.setExtraHTTPHeaders({
+    "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}`,
+  });
   const since = new Date(Date.now() - 1000);
   await page.goto("/login");
   await page.getByLabel("Email address").fill(email);
@@ -54,5 +60,9 @@ export async function expectAccessible(page: Page): Promise<void> {
   // Next.js streams <title> after the first paint; wait for it before auditing.
   await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  expect(
+    results.violations.map(
+      (v) => `${v.id}: ${v.help} [${v.nodes.map((n) => n.target.join(" ")).join(", ")}]`,
+    ),
+  ).toEqual([]);
 }

@@ -18,6 +18,8 @@ const envSchema = z
           .map((email) => email.trim().toLowerCase())
           .filter(Boolean),
       ),
+    // Folder for uploaded files (resumes). Local disk only, for development and testing.
+    UPLOAD_DIR: z.string().min(1).default(".uploads"),
     // Lets CI run end-to-end tests against a production build with the outbox.
     ALLOW_OUTBOX_IN_PRODUCTION: z.stringbool().default(false),
   })

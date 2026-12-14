@@ -21,6 +21,16 @@ export async function SiteHeader() {
             <Button asChild variant="ghost" size="sm">
               <Link href="/dashboard">Dashboard</Link>
             </Button>
+            {user.role === "STUDENT" || user.role === "ADMIN" ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/alumni">Find alumni</Link>
+              </Button>
+            ) : null}
+            {user.role === "STUDENT" || user.role === "ALUMNI" ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/profile">Profile</Link>
+              </Button>
+            ) : null}
             {user.role === "ADMIN" ? (
               <Button asChild variant="ghost" size="sm">
                 <Link href="/admin/verifications">Verifications</Link>

@@ -1,6 +1,6 @@
 ﻿/**
  * Demo data for local development: `npm run db:seed`.
- * Safe to run repeatedly: it upserts by email and only creates missing requests.
+ * Safe to run repeatedly: it upserts by email and only creates missing requests and profiles.
  * Never run against production.
  */
 import "dotenv/config";
@@ -76,6 +76,73 @@ const alumni: AlumniSeed[] = [
   },
 ];
 
+// Demo profiles, keyed by email. Companies are examples only.
+const alumniProfiles: Record<
+  string,
+  {
+    branch: string;
+    gradYear: number;
+    company: string;
+    jobTitle: string;
+    location: string;
+    skills: string[];
+    open: boolean;
+    bio: string;
+  }
+> = {
+  "priya.iyer@example.com": {
+    branch: "Computer Science and Engineering",
+    gradYear: 2022,
+    company: "Infosys",
+    jobTitle: "Software Engineer",
+    location: "Pune",
+    skills: ["Java", "Spring Boot", "SQL"],
+    open: true,
+    bio: "Backend developer. Happy to review resumes for Java roles.",
+  },
+  "arjun.nair@example.com": {
+    branch: "Information Technology",
+    gradYear: 2021,
+    company: "TCS",
+    jobTitle: "Data Analyst",
+    location: "Bengaluru",
+    skills: ["Python", "SQL", "Power BI"],
+    open: true,
+    bio: "Work on analytics dashboards. Can refer for analyst and data roles.",
+  },
+  "sneha.k@example.com": {
+    branch: "Electronics and Communication Engineering",
+    gradYear: 2023,
+    company: "Zoho",
+    jobTitle: "Frontend Developer",
+    location: "Chennai",
+    skills: ["React", "TypeScript", "CSS"],
+    open: false,
+    bio: "Frontend at a product company. Not taking referrals this quarter.",
+  },
+  "vikram.rao@example.com": {
+    branch: "Mechanical Engineering",
+    gradYear: 2024,
+    company: "Tata Motors",
+    jobTitle: "Design Engineer",
+    location: "Pune",
+    skills: ["CAD", "SolidWorks"],
+    open: true,
+    bio: "Pending verification, so hidden from the directory.",
+  },
+};
+
+const studentProfiles: Record<string, { branch: string; gradYear: number; skills: string[] }> = {
+  "2203031050101": {
+    branch: "Computer Science and Engineering",
+    gradYear: 2026,
+    skills: ["Java", "React"],
+  },
+  "2203031050102": { branch: "Information Technology", gradYear: 2026, skills: ["Python", "SQL"] },
+};
+
+const keys = (skills: string[]) => skills.map((s) => s.toLowerCase());
+
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 async function main() {
@@ -101,6 +168,15 @@ async function main() {
       update: {},
       create: { email, name: s.name, role: "STUDENT", emailVerifiedAt: daysAgo(10) },
     });
+    const profile = studentProfiles[s.enrollment];
+    if (profile) {
+      const student = await db.user.findUniqueOrThrow({ where: { email } });
+      await db.studentProfile.upsert({
+        where: { userId: student.id },
+        update: {},
+        create: { userId: student.id, ...profile, skillKeys: keys(profile.skills) },
+      });
+    }
   }
 
   for (const [i, a] of alumni.entries()) {
@@ -109,6 +185,15 @@ async function main() {
       update: {},
       create: { email: a.email, name: a.name, role: "ALUMNI", emailVerifiedAt: daysAgo(20 - i) },
     });
+    const profile = alumniProfiles[a.email];
+    if (profile) {
+      const { open, ...rest } = profile;
+      await db.alumniProfile.upsert({
+        where: { userId: user.id },
+        update: {},
+        create: { userId: user.id, ...rest, skillKeys: keys(rest.skills), openToReferrals: open },
+      });
+    }
     const existing = await db.verificationRequest.count({ where: { userId: user.id } });
     if (existing > 0) continue;
     const reviewed = a.status !== "PENDING_REVIEW";

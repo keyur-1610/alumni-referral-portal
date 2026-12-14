@@ -9,3 +9,4 @@ coverage
 
 # Editor-extension runtime files (not part of the project)
 .github/modernize/
+.uploads
