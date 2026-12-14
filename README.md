@@ -2,13 +2,16 @@
 
 A web app where Parul University students ask verified alumni for job referrals.
 
-**Status:** Module 1 (sign-in, roles, alumni verification) is done. Profiles, resumes and referrals come next.
+**Status:** Module 1 (sign-in, roles, alumni verification) and Module 2 (profiles, resumes, alumni directory) are done. Referral requests come next.
 
 ## What works today
 
 - **Sign in with a one-time code.** Users enter an email address and get a 6-digit code. There are no passwords.
 - **Roles.** Students must sign in with their college email (`<13-digit enrollment number>@paruluniversity.ac.in`). Alumni sign in with any email address. Admins are set by the `ADMIN_EMAILS` variable.
 - **Alumni verification.** An alumnus enters their college email, confirms a code sent to it, and an admin then approves or rejects the request in `/admin/verifications`. The alumnus gets an email with the result.
+- **Profiles.** Students and alumni fill in a profile at `/profile`: name, branch, graduation year, skills, a short bio and links. Alumni also add their company, job title and whether they are open to referrals.
+- **Resumes.** Students upload a PDF resume (up to 5 MB) and can replace or delete it. Only the student and admins can download it. Uploading a new resume keeps the old one as "replaced", so a later referral request can point at the exact file the student sent.
+- **Alumni directory.** Students and admins search verified alumni at `/alumni` by company (part of the name) and skill (whole skill), and can show only alumni open to referrals.
 
 ## Tech stack
 
@@ -50,6 +53,7 @@ Postgres runs on port **5433**, not 5432, so it does not clash with a Postgres a
 | `RESEND_API_KEY`             | With `resend`  | Resend API key.                                                                        |
 | `EMAIL_FROM`                 | Yes            | Sender, e.g. `Alumni Portal <noreply@your-domain>`.                                    |
 | `ADMIN_EMAILS`               | No             | Comma-separated addresses that get the admin role when they first sign in.             |
+| `UPLOAD_DIR`                 | No             | Folder for uploaded resumes. Defaults to `.uploads`. Local disk only (see below).      |
 | `ALLOW_OUTBOX_IN_PRODUCTION` | No             | Only for the end-to-end test run. The server refuses `outbox` in production otherwise. |
 | `TEST_DATABASE_URL`          | No             | Database for tests. Defaults to `alumni_portal_test` on port 5433.                     |
 
@@ -79,8 +83,11 @@ src/
     (auth)/login    Email form and code form
     onboarding/     Choose student or alumni role
     alumni/verify   Alumni college-email verification
+    alumni/         Alumni directory (search by company and skill)
+    profile/        Profile form and resume upload
+    resumes/[id]    Resume download (owner and admins only)
     admin/          Admin review queue
-  server/           Business logic: authorization, onboarding, verification
+  server/           Business logic: authorization, onboarding, verification, profiles, resumes
     auth/adapter.ts Auth.js database adapter with login-attempt limits
   lib/              Database client, env checks, email, rate limiting, validation
   emails/           Email templates
@@ -96,4 +103,6 @@ tests/e2e           Playwright tests for the main user flows
 
 **Rate limiting.** Counters live in the `rate_limits` table (there is no Redis). Each sign-in attempt is counted before the code is checked, and an address is locked after 5 attempts in 10 minutes.
 
-**Database tables.** `users`, `verification_requests`, and three tables needed by the setup above: `sessions` and `verification_tokens` (Auth.js) and `rate_limits`.
+**File storage.** Resumes are saved on local disk under `UPLOAD_DIR`, which is free and fine for development and testing. It does not suit hosts without a lasting disk (such as Vercel), so before a real deployment, add a cloud bucket driver behind the `FileStorage` interface in `src/lib/storage.ts`. Files are checked to really be PDFs (not only named `.pdf`), are always downloaded rather than shown inline, and are served only through `/resumes/[id]`, which checks who is asking.
+
+**Database tables.** `users`, `verification_requests`, `student_profiles`, `alumni_profiles`, `resumes`, and three tables needed by the setup above: `sessions` and `verification_tokens` (Auth.js) and `rate_limits`.
