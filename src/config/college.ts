@@ -13,3 +13,24 @@ export const COLLEGE_EMAIL_EXAMPLE = `2203031050123@${COLLEGE.emailDomain}`;
 export function isCollegeEmail(email: string): boolean {
   return COLLEGE_EMAIL_PATTERN.test(email.trim().toLowerCase());
 }
+
+/** Branches offered in profile forms. Stored as text, so this list can change freely. */
+export const BRANCHES = [
+  "Computer Science and Engineering",
+  "Information Technology",
+  "Artificial Intelligence and Machine Learning",
+  "Artificial Intelligence and Data Science",
+  "Cyber Security",
+  "Electronics and Communication Engineering",
+  "Electrical Engineering",
+  "Mechanical Engineering",
+  "Civil Engineering",
+  "Chemical Engineering",
+  "Automobile Engineering",
+  "Biotechnology",
+  "Computer Applications (BCA / MCA)",
+  "Management (BBA / MBA)",
+  "Other",
+] as const;
+
+export type Branch = (typeof BRANCHES)[number];

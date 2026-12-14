@@ -37,3 +37,6 @@ src/generated/
 
 # local email outbox used in development and tests
 .outbox/
+
+# uploaded files (resumes) in development and tests
+.uploads/

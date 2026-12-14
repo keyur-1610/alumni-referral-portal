@@ -11,6 +11,8 @@ export const RATE_LIMITS = {
   loginCodeAttempts: { limit: 5, windowSeconds: 10 * 60 },
   /** College email verification codes per user. */
   collegeCodeByUser: { limit: 5, windowSeconds: 60 * 60 },
+  /** Resume uploads per user. */
+  resumeUploadByUser: { limit: 10, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult = { allowed: boolean; count: number; retryAfterSeconds: number };
