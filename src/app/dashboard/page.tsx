@@ -3,9 +3,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/db";
+import { STALE_AFTER_DAYS } from "@/lib/validation/referral";
 import { type CurrentUser, guardPage, isApprovedAlumni } from "@/server/authz";
 import { countInterviews } from "@/server/interview";
-import { countRequests } from "@/server/referral";
+import { countRequests, referralStats } from "@/server/referral";
 import { getMyVerification } from "@/server/verification";
 
 export const metadata = { title: "Dashboard" };
@@ -30,6 +31,7 @@ export default async function DashboardPage() {
         <p className="text-muted-foreground">Signed in as {user.email}</p>
       </div>
       {user.role === "ADMIN" ? <AdminSummary /> : null}
+      {user.role === "ADMIN" ? <AdminReferralSummary user={user} /> : null}
       {user.role === "ALUMNI" ? <AlumniSummary user={user} /> : null}
       {user.role === "STUDENT" ? <StudentSummary user={user} /> : null}
       {user.role === "STUDENT" ? <StudentInterviewSummary user={user} /> : null}
@@ -238,6 +240,34 @@ async function AlumniSummary({ user }: { user: CurrentUser }) {
           </Button>
         </CardContent>
       ) : null}
+    </Card>
+  );
+}
+
+async function AdminReferralSummary({ user }: { user: CurrentUser }) {
+  const stats = await referralStats(user);
+  const open = stats.byStatus.PENDING + stats.byStatus.ACCEPTED;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <h2>Referral requests</h2>
+          {stats.stale > 0 ? <Badge variant="secondary">{stats.stale} waiting long</Badge> : null}
+        </CardTitle>
+        <CardDescription>
+          {`${open} open ${open === 1 ? "request" : "requests"}, ${stats.sentLastWeek} sent in the last 7 days.`}
+          {stats.stale > 0
+            ? ` ${stats.stale} ${stats.stale === 1 ? "has" : "have"} waited over ${STALE_AFTER_DAYS} days for a reply.`
+            : ""}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button asChild variant="outline">
+          <Link href={stats.stale > 0 ? "/admin/referrals?stale=1" : "/admin/referrals"}>
+            View requests
+          </Link>
+        </Button>
+      </CardContent>
     </Card>
   );
 }
