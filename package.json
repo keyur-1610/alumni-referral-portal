@@ -24,6 +24,7 @@
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test"
   },
   "dependencies": {
+    "@auth/core": "0.41.3",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "aws4fetch": "1.0.20",
@@ -32,6 +33,7 @@
     "lucide-react": "^1.91.0",
     "next": "^16.5.1",
     "next-auth": "^5.0.0-beta.32",
+    "nodemailer": "^10.6.10",
     "pg": "^8.23.1",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
@@ -47,6 +49,7 @@
     "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -64,7 +67,8 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "effect": "^3.22.1"
+    "effect": "^3.22.1",
+    "nodemailer": "$nodemailer"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
