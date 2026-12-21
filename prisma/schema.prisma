@@ -30,6 +30,19 @@ enum ReferralStatus {
   WITHDRAWN // the student cancelled it
 }
 
+enum InterviewType {
+  TECHNICAL
+  HR
+  BEHAVIOURAL
+}
+
+enum InterviewStatus {
+  BOOKED // the student booked a slot; it has not been marked yet
+  COMPLETED // held; the alumnus left feedback
+  NO_SHOW // the student did not turn up
+  CANCELLED // the student or the alumnus cancelled before it started
+}
+
 model User {
   id              String    @id @default(uuid()) @db.Uuid
   email           String    @unique
@@ -49,6 +62,9 @@ model User {
   resumes              Resume[]
   referralsSent        ReferralRequest[]     @relation("ReferralStudent")
   referralsReceived    ReferralRequest[]     @relation("ReferralAlumnus")
+  interviewSlots       InterviewSlot[]
+  interviewsBooked     MockInterview[]       @relation("InterviewStudent")
+  interviewsGiven      MockInterview[]       @relation("InterviewAlumnus")
 
   @@index([role])
   @@map("users")
@@ -139,19 +155,21 @@ model StudentProfile {
 
 // One per alumnus. Shown in the directory only once their verification is approved.
 model AlumniProfile {
-  userId          String   @id @map("user_id") @db.Uuid
-  branch          String
-  gradYear        Int      @map("grad_year")
-  company         String
-  jobTitle        String   @map("job_title")
-  location        String?
-  skills          String[] @default([])
-  skillKeys       String[] @default([]) @map("skill_keys")
-  bio             String?
-  linkedinUrl     String?  @map("linkedin_url")
-  openToReferrals Boolean  @default(true) @map("open_to_referrals")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  userId           String   @id @map("user_id") @db.Uuid
+  branch           String
+  gradYear         Int      @map("grad_year")
+  company          String
+  jobTitle         String   @map("job_title")
+  location         String?
+  skills           String[] @default([])
+  skillKeys        String[] @default([]) @map("skill_keys")
+  bio              String?
+  linkedinUrl      String?  @map("linkedin_url")
+  openToReferrals  Boolean  @default(true) @map("open_to_referrals")
+  // Off until the alumnus turns it on, so nobody is listed for interviews without choosing to be.
+  openToInterviews Boolean  @default(false) @map("open_to_interviews")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -214,4 +232,57 @@ model ReferralRequest {
   @@index([studentId, createdAt])
   @@index([resumeId])
   @@map("referral_requests")
+}
+
+// A time an alumnus offers for a mock interview. Times are stored in UTC.
+model InterviewSlot {
+  id         String    @id @default(uuid()) @db.Uuid
+  alumniId   String    @map("alumni_id") @db.Uuid
+  startsAt   DateTime  @map("starts_at")
+  endsAt     DateTime  @map("ends_at")
+  meetingUrl String    @map("meeting_url")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  // Set when the alumnus removes the slot, or cancels the interview booked in it.
+  deletedAt  DateTime? @map("deleted_at")
+
+  alumnus    User            @relation(fields: [alumniId], references: [id], onDelete: Cascade)
+  interviews MockInterview[]
+
+  @@index([alumniId, startsAt])
+  @@map("interview_slots")
+}
+
+// A student's booking of one slot. A cancelled booking frees the slot for others.
+model MockInterview {
+  id                   String          @id @default(uuid()) @db.Uuid
+  slotId               String          @map("slot_id") @db.Uuid
+  studentId            String          @map("student_id") @db.Uuid
+  alumniId             String          @map("alumni_id") @db.Uuid
+  type                 InterviewType
+  // What the student wants to practise.
+  focusNote            String?         @map("focus_note")
+  status               InterviewStatus @default(BOOKED)
+  cancelledBy          Role?           @map("cancelled_by")
+  cancelReason         String?         @map("cancel_reason")
+  cancelledAt          DateTime?       @map("cancelled_at")
+  // Feedback, filled in when the alumnus marks the interview completed. Ratings are 1 to 5.
+  ratingCommunication  Int?            @map("rating_communication")
+  ratingProblemSolving Int?            @map("rating_problem_solving")
+  ratingTechnical      Int?            @map("rating_technical")
+  feedbackNotes        String?         @map("feedback_notes")
+  // When the alumnus marked it completed or no-show.
+  markedAt             DateTime?       @map("marked_at")
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+
+  slot    InterviewSlot @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  student User          @relation("InterviewStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  alumnus User          @relation("InterviewAlumnus", fields: [alumniId], references: [id], onDelete: Cascade)
+
+  // A partial unique index (one booking per slot that is not cancelled) is added by
+  // hand in the migration SQL because Prisma cannot express it.
+  @@index([slotId])
+  @@index([studentId, status])
+  @@index([alumniId, status])
+  @@map("mock_interviews")
 }
