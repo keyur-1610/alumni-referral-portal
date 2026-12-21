@@ -87,7 +87,11 @@ Postgres runs on port **5433**, not 5432, so it does not clash with a Postgres a
 | `AUTH_SECRET`                       | Yes            | At least 32 characters. Generate with `npx auth secret`.                                      |
 | `AUTH_TRUST_HOST`                   | Outside Vercel | Set to `true` for local development and CI.                                                   |
 | `APP_URL`                           | Yes            | Public base URL, used in links inside emails.                                                 |
-| `EMAIL_TRANSPORT`                   | Yes            | `outbox` (writes to `.outbox/emails.jsonl`) or `resend` (sends real email).                   |
+| `EMAIL_TRANSPORT`                   | Yes            | `outbox` (writes to `.outbox/emails.jsonl`), `smtp` or `resend` (both send real email).       |
+| `SMTP_HOST`                         | With `smtp`    | SMTP server, e.g. `smtp.gmail.com`.                                                           |
+| `SMTP_PORT`                         | No             | `465` (default, TLS) or `587` (STARTTLS, which is then required).                             |
+| `SMTP_USER`                         | With `smtp`    | SMTP login, usually the full email address.                                                   |
+| `SMTP_PASS`                         | With `smtp`    | SMTP password. For Gmail, an app password (see below).                                        |
 | `RESEND_API_KEY`                    | With `resend`  | Resend API key.                                                                               |
 | `EMAIL_FROM`                        | Yes            | Sender, e.g. `Parul Alumni Connect <noreply@your-domain>`.                                    |
 | `ADMIN_EMAILS`                      | No             | Comma-separated addresses that get the admin role when they first sign in.                    |
@@ -102,6 +106,29 @@ Postgres runs on port **5433**, not 5432, so it does not clash with a Postgres a
 | `CRON_SECRET`                       | No             | Secret for scheduled jobs, at least 32 characters. Empty switches them off (they answer 404). |
 | `ALLOW_OUTBOX_IN_PRODUCTION`        | No             | Only for the end-to-end test run. The server refuses `outbox` in production otherwise.        |
 | `TEST_DATABASE_URL`                 | No             | Database for tests. Defaults to `alumni_portal_test` on port 5433.                            |
+
+### Sending real email
+
+Set `EMAIL_TRANSPORT` to `smtp` to send through any SMTP server with Nodemailer, or to `resend` to use [Resend](https://resend.com).
+
+**Gmail (no domain needed):**
+
+1. Turn on 2-Step Verification for the Google account.
+2. Create an app password: Google Account → Security → App passwords. Your normal password will not work.
+3. Set:
+
+   ```env
+   EMAIL_TRANSPORT="smtp"
+   SMTP_HOST="smtp.gmail.com"
+   SMTP_PORT="465"
+   SMTP_USER="yourname@gmail.com"
+   SMTP_PASS="abcd efgh ijkl mnop"
+   EMAIL_FROM="Parul Alumni Connect <yourname@gmail.com>"
+   ```
+
+Gmail sends only as your own address, so `EMAIL_FROM` must use it, and a personal account can send to about 500 recipients a day. Other providers (Brevo, Zoho, Outlook, a college mail server) work the same way with their own host, port and login. For better delivery to strict college mail servers, send from your own verified domain later.
+
+If sending fails, the login page says the code could not be sent and the server log shows the reason code, e.g. `Email send failed: EAUTH` for a wrong user or password.
 
 All variables are checked at startup in `src/lib/env.ts`; a missing or invalid one stops the server with a message that lists each problem.
 
