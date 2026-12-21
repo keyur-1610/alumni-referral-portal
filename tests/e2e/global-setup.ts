@@ -1,5 +1,7 @@
 import { execSync } from "node:child_process";
 import pg from "pg";
+import { E2E_S3 } from "../../playwright.config";
+import { ensureBucket } from "../support/s3";
 
 /** Fresh test database for every end-to-end run. */
 export default async function globalSetup() {
@@ -15,4 +17,5 @@ export default async function globalSetup() {
     "TRUNCATE TABLE mock_interviews, interview_slots, referral_requests, resumes, student_profiles, alumni_profiles, verification_requests, sessions, verification_tokens, rate_limits, users CASCADE",
   );
   await client.end();
+  await ensureBucket(E2E_S3);
 }
