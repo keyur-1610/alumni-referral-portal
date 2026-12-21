@@ -22,6 +22,14 @@ enum VerificationStatus {
   REJECTED
 }
 
+enum ReferralStatus {
+  PENDING // sent, waiting for the alumnus
+  ACCEPTED // the alumnus agreed to refer
+  DECLINED // the alumnus said no
+  REFERRED // the alumnus submitted the referral
+  WITHDRAWN // the student cancelled it
+}
+
 model User {
   id              String    @id @default(uuid()) @db.Uuid
   email           String    @unique
@@ -39,6 +47,8 @@ model User {
   studentProfile       StudentProfile?
   alumniProfile        AlumniProfile?
   resumes              Resume[]
+  referralsSent        ReferralRequest[]     @relation("ReferralStudent")
+  referralsReceived    ReferralRequest[]     @relation("ReferralAlumnus")
 
   @@index([role])
   @@map("users")
@@ -164,10 +174,44 @@ model Resume {
   // Set when the student deletes it; the file itself is removed from storage.
   deletedAt  DateTime? @map("deleted_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referrals ReferralRequest[]
 
   // A partial unique index (one current resume per user) is added by hand in the
   // migration SQL because Prisma cannot express it.
   @@index([userId, createdAt])
   @@map("resumes")
+}
+
+// A student asks one alumnus for a referral, attaching the resume that was current at the time.
+model ReferralRequest {
+  id           String         @id @default(uuid()) @db.Uuid
+  studentId    String         @map("student_id") @db.Uuid
+  alumniId     String         @map("alumni_id") @db.Uuid
+  // The exact file sent; it stays attached even after the student uploads a new one.
+  resumeId     String         @map("resume_id") @db.Uuid
+  // Copy of the alumnus's company when the request was sent.
+  company      String
+  roleTitle    String         @map("role_title")
+  jobUrl       String?        @map("job_url")
+  message      String
+  status       ReferralStatus @default(PENDING)
+  // The alumnus's optional reply, shown to the student.
+  responseNote String?        @map("response_note")
+  respondedAt  DateTime?      @map("responded_at")
+  // Set when the request reaches a final status (DECLINED, REFERRED, WITHDRAWN).
+  closedAt     DateTime?      @map("closed_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  student User   @relation("ReferralStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  alumnus User   @relation("ReferralAlumnus", fields: [alumniId], references: [id], onDelete: Cascade)
+  resume  Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  // A partial unique index (one open request per student and alumnus) is added by
+  // hand in the migration SQL because Prisma cannot express it.
+  @@index([alumniId, status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([resumeId])
+  @@map("referral_requests")
 }

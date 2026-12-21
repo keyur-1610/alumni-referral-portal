@@ -2,7 +2,7 @@
 
 A web app where Parul University students ask verified alumni for job referrals.
 
-**Status:** Module 1 (sign-in, roles, alumni verification) and Module 2 (profiles, resumes, alumni directory) are done. Referral requests come next.
+**Status:** Module 1 (sign-in, roles, alumni verification), Module 2 (profiles, resumes, alumni directory) and Module 3 (referral requests) are done.
 
 ## What works today
 
@@ -10,8 +10,18 @@ A web app where Parul University students ask verified alumni for job referrals.
 - **Roles.** Students must sign in with their college email (`<13-digit enrollment number>@paruluniversity.ac.in`). Alumni sign in with any email address. Admins are set by the `ADMIN_EMAILS` variable.
 - **Alumni verification.** An alumnus enters their college email, confirms a code sent to it, and an admin then approves or rejects the request in `/admin/verifications`. The alumnus gets an email with the result.
 - **Profiles.** Students and alumni fill in a profile at `/profile`: name, branch, graduation year, skills, a short bio and links. Alumni also add their company, job title and whether they are open to referrals.
-- **Resumes.** Students upload a PDF resume (up to 5 MB) and can replace or delete it. Only the student and admins can download it. Uploading a new resume keeps the old one as "replaced", so a later referral request can point at the exact file the student sent.
+- **Resumes.** Students upload a PDF resume (up to 5 MB) and can replace or delete it. Only the student, admins and alumni the student sent it to with a referral request can download it. Uploading a new resume keeps the old one as "replaced", so a referral request keeps pointing at the exact file the student sent.
 - **Alumni directory.** Students and admins search verified alumni at `/alumni` by company (part of the name) and skill (whole skill), and can show only alumni open to referrals.
+- **Referral requests.** From an alumnus's card in the directory, a student asks for a referral: the role, an optional job link and a message. Their current resume is attached. The alumnus answers at `/referrals/inbox`, and the student tracks every request at `/referrals`. The alumnus gets an email for each new request, and the student gets one for each answer.
+
+  | From               | To        | Who     |
+  | ------------------ | --------- | ------- |
+  | Waiting for reply  | Accepted  | Alumnus |
+  | Waiting for reply  | Declined  | Alumnus |
+  | Accepted           | Referred  | Alumnus |
+  | Waiting / Accepted | Withdrawn | Student |
+
+  Rules: the student needs a profile and a resume; the alumnus must be verified and open to referrals; one open request per student and alumnus; at most 10 open requests and 5 new requests a day per student. Withdrawing a request also removes the alumnus's access to the resume. Requests do not expire.
 
 ## Tech stack
 
@@ -33,7 +43,7 @@ npm install
 cp .env.example .env          # then set AUTH_SECRET: npx auth secret
 docker compose up -d          # Postgres on port 5433, plus an empty test database
 npm run db:migrate            # create the tables
-npm run db:seed               # optional: demo students, alumni and requests
+npm run db:seed               # optional: demo students, alumni, resumes and referral requests
 npm run dev                   # http://localhost:3000
 ```
 
@@ -85,9 +95,10 @@ src/
     alumni/verify   Alumni college-email verification
     alumni/         Alumni directory (search by company and skill)
     profile/        Profile form and resume upload
-    resumes/[id]    Resume download (owner and admins only)
+    referrals/      Student's requests; new/ request form; inbox/ alumnus's inbox
+    resumes/[id]    Resume download (owner, admins, alumni it was sent to)
     admin/          Admin review queue
-  server/           Business logic: authorization, onboarding, verification, profiles, resumes
+  server/           Business logic: authorization, onboarding, verification, profiles, resumes, referrals
     auth/adapter.ts Auth.js database adapter with login-attempt limits
   lib/              Database client, env checks, email, rate limiting, validation
   emails/           Email templates
@@ -105,4 +116,6 @@ tests/e2e           Playwright tests for the main user flows
 
 **File storage.** Resumes are saved on local disk under `UPLOAD_DIR`, which is free and fine for development and testing. It does not suit hosts without a lasting disk (such as Vercel), so before a real deployment, add a cloud bucket driver behind the `FileStorage` interface in `src/lib/storage.ts`. Files are checked to really be PDFs (not only named `.pdf`), are always downloaded rather than shown inline, and are served only through `/resumes/[id]`, which checks who is asking.
 
-**Database tables.** `users`, `verification_requests`, `student_profiles`, `alumni_profiles`, `resumes`, and three tables needed by the setup above: `sessions` and `verification_tokens` (Auth.js) and `rate_limits`.
+**Testing on Windows.** Run tests from a terminal whose current folder starts with an upper-case `C:\`. From a lower-case `c:\` (as VS Code sometimes opens it), Vitest loads itself twice and every test file fails to start with "Cannot read properties of undefined (reading 'config')".
+
+**Database tables.** `users`, `verification_requests`, `student_profiles`, `alumni_profiles`, `resumes`, `referral_requests`, and three tables needed by the setup above: `sessions` and `verification_tokens` (Auth.js) and `rate_limits`.

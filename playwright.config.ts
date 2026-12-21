@@ -6,6 +6,7 @@ const TEST_DATABASE_URL =
 export const E2E_ADMIN_EMAIL = "admin@e2e.test";
 // A second admin, so specs do not share one address's login-code limit.
 export const E2E_DIRECTORY_ADMIN_EMAIL = "directory-admin@e2e.test";
+export const E2E_REFERRAL_ADMIN_EMAIL = "referral-admin@e2e.test";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -37,7 +38,7 @@ export default defineConfig({
       EMAIL_TRANSPORT: "outbox",
       ALLOW_OUTBOX_IN_PRODUCTION: "true",
       EMAIL_FROM: "E2E <e2e@example.com>",
-      ADMIN_EMAILS: `${E2E_ADMIN_EMAIL},${E2E_DIRECTORY_ADMIN_EMAIL}`,
+      ADMIN_EMAILS: `${E2E_ADMIN_EMAIL},${E2E_DIRECTORY_ADMIN_EMAIL},${E2E_REFERRAL_ADMIN_EMAIL}`,
       UPLOAD_DIR: ".uploads/e2e",
     },
   },

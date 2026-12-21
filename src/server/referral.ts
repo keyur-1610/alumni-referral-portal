@@ -1,0 +1,475 @@
+import type { ReferralStatus } from "@/generated/prisma/enums";
+import { newReferralRequestEmail, referralUpdateEmail } from "@/emails/referral";
+import { db, type DbClient } from "@/lib/db";
+import { sendEmail as defaultSendEmail, type SendEmail } from "@/lib/email";
+import { getEnv } from "@/lib/env";
+import { consumeRateLimit, minutesUntil, RATE_LIMITS } from "@/lib/rate-limit";
+import { fail, fieldErrorsFrom, isUniqueViolation, ok, type Result } from "@/lib/result";
+import { referralRequestSchema, referralResponseSchema } from "@/lib/validation/referral";
+import { assertRole, type CurrentUser } from "@/server/authz";
+
+export type ReferralDeps = {
+  db: DbClient;
+  sendEmail: SendEmail;
+  appUrl: string;
+  now: () => Date;
+};
+
+function defaultDeps(): ReferralDeps {
+  return { db, sendEmail: defaultSendEmail, appUrl: getEnv().APP_URL, now: () => new Date() };
+}
+
+/** Requests the alumnus can still act on. Only one per student and alumnus at a time. */
+export const OPEN_STATUSES: ReferralStatus[] = ["PENDING", "ACCEPTED"];
+/** A student may have at most this many open requests across all alumni. */
+export const MAX_OPEN_REQUESTS = 10;
+/** Lists show the most recent requests only. */
+export const LIST_LIMIT = 100;
+
+const NOT_AVAILABLE = "This alumnus is not taking referral requests right now.";
+
+async function sendSafely(send: SendEmail, message: Parameters<SendEmail>[0], what: string) {
+  try {
+    await send(message);
+  } catch (error) {
+    // The change is saved; a failed notification must not undo it.
+    console.error(`Failed to send ${what} email`, error);
+  }
+}
+
+/** An approved alumnus with a profile, who is open to referrals. Null otherwise. */
+async function findReferrer(client: DbClient, alumniId: string) {
+  return client.alumniProfile.findFirst({
+    where: {
+      userId: alumniId,
+      openToReferrals: true,
+      user: {
+        role: "ALUMNI",
+        deletedAt: null,
+        verificationRequests: { some: { status: "APPROVED" } },
+      },
+    },
+    select: {
+      userId: true,
+      company: true,
+      jobTitle: true,
+      user: { select: { name: true, email: true } },
+    },
+  });
+}
+
+export type RequestFormContext =
+  | { ok: false; reason: "NOT_AVAILABLE" }
+  | {
+      ok: true;
+      alumnus: { id: string; name: string | null; company: string; jobTitle: string };
+      /** Why the student cannot send yet, if anything. */
+      blocker: "NO_PROFILE" | "NO_RESUME" | "ALREADY_OPEN" | "TOO_MANY_OPEN" | null;
+      resume: { id: string; fileName: string } | null;
+    };
+
+/** What the "ask for a referral" page needs to know before showing the form. */
+export async function getRequestFormContext(
+  actor: CurrentUser | null,
+  alumniId: string,
+  client: DbClient = db,
+): Promise<RequestFormContext> {
+  const student = assertRole(actor, ["STUDENT"]);
+  if (!/^[0-9a-f-]{36}$/i.test(alumniId)) return { ok: false, reason: "NOT_AVAILABLE" };
+  const referrer = await findReferrer(client, alumniId);
+  if (!referrer) return { ok: false, reason: "NOT_AVAILABLE" };
+
+  const [profile, resume, openWithThis, openTotal] = await Promise.all([
+    client.studentProfile.findUnique({ where: { userId: student.id }, select: { userId: true } }),
+    client.resume.findFirst({
+      where: { userId: student.id, replacedAt: null, deletedAt: null },
+      select: { id: true, fileName: true },
+    }),
+    client.referralRequest.count({
+      where: { studentId: student.id, alumniId, status: { in: OPEN_STATUSES } },
+    }),
+    client.referralRequest.count({
+      where: { studentId: student.id, status: { in: OPEN_STATUSES } },
+    }),
+  ]);
+
+  const blocker = !profile
+    ? "NO_PROFILE"
+    : !resume
+      ? "NO_RESUME"
+      : openWithThis > 0
+        ? "ALREADY_OPEN"
+        : openTotal >= MAX_OPEN_REQUESTS
+          ? "TOO_MANY_OPEN"
+          : null;
+
+  return {
+    ok: true,
+    alumnus: {
+      id: referrer.userId,
+      name: referrer.user.name,
+      company: referrer.company,
+      jobTitle: referrer.jobTitle,
+    },
+    blocker,
+    resume,
+  };
+}
+
+/** A student asks an alumnus for a referral. Their current resume is attached. */
+export async function createReferralRequest(
+  actor: CurrentUser | null,
+  raw: unknown,
+  deps: ReferralDeps = defaultDeps(),
+): Promise<Result<{ id: string }>> {
+  const student = assertRole(actor, ["STUDENT"]);
+  const parsed = referralRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    return fail("Check the highlighted fields.", fieldErrorsFrom(parsed.error.issues));
+  }
+  const input = parsed.data;
+
+  const [profile, resume, referrer] = await Promise.all([
+    deps.db.studentProfile.findUnique({
+      where: { userId: student.id },
+      select: { user: { select: { name: true } } },
+    }),
+    deps.db.resume.findFirst({
+      where: { userId: student.id, replacedAt: null, deletedAt: null },
+      select: { id: true },
+    }),
+    findReferrer(deps.db, input.alumniId),
+  ]);
+  if (!profile) return fail("Fill in your profile before asking for a referral.");
+  if (!resume) return fail("Upload your resume before asking for a referral.");
+  if (!referrer) return fail(NOT_AVAILABLE);
+
+  const [openWithThis, openTotal] = await Promise.all([
+    deps.db.referralRequest.count({
+      where: { studentId: student.id, alumniId: referrer.userId, status: { in: OPEN_STATUSES } },
+    }),
+    deps.db.referralRequest.count({
+      where: { studentId: student.id, status: { in: OPEN_STATUSES } },
+    }),
+  ]);
+  if (openWithThis > 0) return fail("You already have an open request with this alumnus.");
+  if (openTotal >= MAX_OPEN_REQUESTS) {
+    return fail(
+      `You have ${MAX_OPEN_REQUESTS} open requests. Withdraw one or wait for answers before sending more.`,
+    );
+  }
+
+  // Counted only once the request is valid, so typos do not use up the daily allowance.
+  const limit = await consumeRateLimit(
+    `referral-request:${student.id}`,
+    RATE_LIMITS.referralRequestByStudent,
+    deps.db,
+  );
+  if (!limit.allowed) {
+    const hours = Math.ceil(limit.retryAfterSeconds / 3600);
+    return fail(
+      hours > 1
+        ? `You can send ${RATE_LIMITS.referralRequestByStudent.limit} requests a day. Try again in ${hours} hours.`
+        : `You can send ${RATE_LIMITS.referralRequestByStudent.limit} requests a day. Try again in ${minutesUntil(limit.retryAfterSeconds)} minutes.`,
+    );
+  }
+
+  let id: string;
+  try {
+    const created = await deps.db.referralRequest.create({
+      data: {
+        studentId: student.id,
+        alumniId: referrer.userId,
+        resumeId: resume.id,
+        company: referrer.company,
+        roleTitle: input.roleTitle,
+        jobUrl: input.jobUrl ?? null,
+        message: input.message,
+      },
+      select: { id: true },
+    });
+    id = created.id;
+  } catch (error) {
+    // Two submissions at the same moment: the partial unique index lets only one win.
+    if (isUniqueViolation(error))
+      return fail("You already have an open request with this alumnus.");
+    throw error;
+  }
+
+  await sendSafely(
+    deps.sendEmail,
+    newReferralRequestEmail(
+      referrer.user.email,
+      {
+        studentName: profile.user.name ?? "A student",
+        roleTitle: input.roleTitle,
+        company: referrer.company,
+        message: input.message,
+      },
+      deps.appUrl,
+    ),
+    "new referral request",
+  );
+  return ok({ id });
+}
+
+/** A student cancels one of their open requests. */
+export async function withdrawReferralRequest(
+  actor: CurrentUser | null,
+  requestId: unknown,
+  deps: Pick<ReferralDeps, "db" | "now"> = defaultDeps(),
+): Promise<Result> {
+  const student = assertRole(actor, ["STUDENT"]);
+  if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) {
+    return fail("This request no longer exists.");
+  }
+  const now = deps.now();
+  const updated = await deps.db.referralRequest.updateMany({
+    where: { id: requestId, studentId: student.id, status: { in: OPEN_STATUSES } },
+    data: { status: "WITHDRAWN", closedAt: now },
+  });
+  if (updated.count !== 1) return fail("This request is already closed or no longer exists.");
+  return ok();
+}
+
+/** Allowed changes for each alumnus action: from which statuses, to which status. */
+const TRANSITIONS = {
+  ACCEPT: { from: ["PENDING"], to: "ACCEPTED", closes: false },
+  DECLINE: { from: ["PENDING"], to: "DECLINED", closes: true },
+  MARK_REFERRED: { from: ["ACCEPTED"], to: "REFERRED", closes: true },
+} as const satisfies Record<
+  string,
+  { from: ReferralStatus[]; to: ReferralStatus; closes: boolean }
+>;
+
+/** The alumnus a request was sent to accepts, declines or marks it referred. */
+export async function respondToReferralRequest(
+  actor: CurrentUser | null,
+  raw: unknown,
+  deps: ReferralDeps = defaultDeps(),
+): Promise<Result<{ status: ReferralStatus }>> {
+  const alumnus = assertRole(actor, ["ALUMNI"]);
+  const parsed = referralResponseSchema.safeParse(raw);
+  if (!parsed.success) {
+    return fail("Check the highlighted fields.", fieldErrorsFrom(parsed.error.issues));
+  }
+  const { requestId, action, note } = parsed.data;
+  const transition = TRANSITIONS[action];
+  const now = deps.now();
+
+  // The status check sits in the WHERE clause, so a double click or two tabs
+  // cannot apply the same change twice.
+  const updated = await deps.db.referralRequest.updateMany({
+    where: { id: requestId, alumniId: alumnus.id, status: { in: [...transition.from] } },
+    data: {
+      status: transition.to,
+      respondedAt: now,
+      ...(transition.closes ? { closedAt: now } : {}),
+      ...(note ? { responseNote: note } : {}),
+    },
+  });
+  if (updated.count !== 1) {
+    return fail("This request was already answered, withdrawn or no longer exists.");
+  }
+
+  const request = await deps.db.referralRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      roleTitle: true,
+      company: true,
+      student: { select: { email: true } },
+      alumnus: { select: { name: true } },
+    },
+  });
+  if (request) {
+    await sendSafely(
+      deps.sendEmail,
+      referralUpdateEmail(
+        request.student.email,
+        {
+          alumnusName: request.alumnus.name ?? "The alumnus",
+          status: transition.to,
+          roleTitle: request.roleTitle,
+          company: request.company,
+          note,
+        },
+        deps.appUrl,
+      ),
+      "referral update",
+    );
+  }
+  return ok({ status: transition.to });
+}
+
+export type SentRequest = {
+  id: string;
+  status: ReferralStatus;
+  company: string;
+  roleTitle: string;
+  jobUrl: string | null;
+  message: string;
+  responseNote: string | null;
+  createdAt: Date;
+  respondedAt: Date | null;
+  alumnus: { name: string | null; jobTitle: string | null };
+  resume: { id: string; fileName: string; available: boolean };
+};
+
+/** A student's own requests, open ones first, newest first. */
+export async function listSentRequests(
+  actor: CurrentUser | null,
+  client: DbClient = db,
+): Promise<SentRequest[]> {
+  const student = assertRole(actor, ["STUDENT"]);
+  const rows = await client.referralRequest.findMany({
+    where: { studentId: student.id },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: LIST_LIMIT,
+    select: {
+      id: true,
+      status: true,
+      company: true,
+      roleTitle: true,
+      jobUrl: true,
+      message: true,
+      responseNote: true,
+      createdAt: true,
+      respondedAt: true,
+      alumnus: { select: { name: true, alumniProfile: { select: { jobTitle: true } } } },
+      resume: { select: { id: true, fileName: true, deletedAt: true } },
+    },
+  });
+  return sortOpenFirst(
+    rows.map(({ alumnus, resume, ...row }) => ({
+      ...row,
+      alumnus: { name: alumnus.name, jobTitle: alumnus.alumniProfile?.jobTitle ?? null },
+      resume: { id: resume.id, fileName: resume.fileName, available: resume.deletedAt === null },
+    })),
+  );
+}
+
+export type ReceivedRequest = {
+  id: string;
+  status: ReferralStatus;
+  company: string;
+  roleTitle: string;
+  jobUrl: string | null;
+  message: string;
+  responseNote: string | null;
+  createdAt: Date;
+  student: {
+    name: string | null;
+    email: string;
+    branch: string | null;
+    gradYear: number | null;
+    skills: string[];
+    bio: string | null;
+    linkedinUrl: string | null;
+    githubUrl: string | null;
+  };
+  resume: { id: string; fileName: string; available: boolean };
+};
+
+/**
+ * Requests sent to this alumnus, open ones first. Withdrawn requests are left out:
+ * the student took them back, and their resume is no longer shared.
+ */
+export async function listReceivedRequests(
+  actor: CurrentUser | null,
+  client: DbClient = db,
+): Promise<ReceivedRequest[]> {
+  const alumnus = assertRole(actor, ["ALUMNI"]);
+  const rows = await client.referralRequest.findMany({
+    where: { alumniId: alumnus.id, status: { not: "WITHDRAWN" }, student: { deletedAt: null } },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: LIST_LIMIT,
+    select: {
+      id: true,
+      status: true,
+      company: true,
+      roleTitle: true,
+      jobUrl: true,
+      message: true,
+      responseNote: true,
+      createdAt: true,
+      student: {
+        select: {
+          name: true,
+          email: true,
+          studentProfile: {
+            select: {
+              branch: true,
+              gradYear: true,
+              skills: true,
+              bio: true,
+              linkedinUrl: true,
+              githubUrl: true,
+            },
+          },
+        },
+      },
+      resume: { select: { id: true, fileName: true, deletedAt: true } },
+    },
+  });
+  return sortOpenFirst(
+    rows.map(({ student, resume, ...row }) => ({
+      ...row,
+      student: {
+        name: student.name,
+        email: student.email,
+        branch: student.studentProfile?.branch ?? null,
+        gradYear: student.studentProfile?.gradYear ?? null,
+        skills: student.studentProfile?.skills ?? [],
+        bio: student.studentProfile?.bio ?? null,
+        linkedinUrl: student.studentProfile?.linkedinUrl ?? null,
+        githubUrl: student.studentProfile?.githubUrl ?? null,
+      },
+      resume: { id: resume.id, fileName: resume.fileName, available: resume.deletedAt === null },
+    })),
+  );
+}
+
+/** Keeps the newest-first order within each group. */
+function sortOpenFirst<T extends { status: ReferralStatus }>(rows: T[]): T[] {
+  const open = rows.filter((row) => OPEN_STATUSES.includes(row.status));
+  const closed = rows.filter((row) => !OPEN_STATUSES.includes(row.status));
+  return [...open, ...closed];
+}
+
+/** Counts by status, for dashboards. */
+export async function countRequests(
+  actor: CurrentUser | null,
+  client: DbClient = db,
+): Promise<Record<ReferralStatus, number>> {
+  const user = assertRole(actor, ["STUDENT", "ALUMNI"]);
+  const groups = await client.referralRequest.groupBy({
+    by: ["status"],
+    where:
+      user.role === "STUDENT"
+        ? { studentId: user.id }
+        : { alumniId: user.id, student: { deletedAt: null } },
+    _count: { _all: true },
+  });
+  const counts: Record<ReferralStatus, number> = {
+    PENDING: 0,
+    ACCEPTED: 0,
+    DECLINED: 0,
+    REFERRED: 0,
+    WITHDRAWN: 0,
+  };
+  for (const group of groups) counts[group.status] = group._count._all;
+  return counts;
+}
+
+/** True if `alumniId` received a request with this resume that the student has not withdrawn. */
+export async function canAlumnusSeeResume(
+  alumniId: string,
+  resumeId: string,
+  client: DbClient = db,
+): Promise<boolean> {
+  const request = await client.referralRequest.findFirst({
+    where: { alumniId, resumeId, status: { not: "WITHDRAWN" } },
+    select: { id: true },
+  });
+  return request !== null;
+}

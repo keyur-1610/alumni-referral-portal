@@ -12,7 +12,7 @@ export default async function globalSetup() {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   await client.query(
-    "TRUNCATE TABLE resumes, student_profiles, alumni_profiles, verification_requests, sessions, verification_tokens, rate_limits, users CASCADE",
+    "TRUNCATE TABLE referral_requests, resumes, student_profiles, alumni_profiles, verification_requests, sessions, verification_tokens, rate_limits, users CASCADE",
   );
   await client.end();
 }

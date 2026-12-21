@@ -4,6 +4,7 @@ import { consumeRateLimit, minutesUntil, RATE_LIMITS } from "@/lib/rate-limit";
 import { fail, isUniqueViolation, ok, type Result } from "@/lib/result";
 import { type FileStorage, getStorage } from "@/lib/storage";
 import { assertRole, type CurrentUser } from "@/server/authz";
+import { canAlumnusSeeResume } from "@/server/referral";
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
@@ -112,7 +113,8 @@ export async function deleteResume(
 export type ResumeDownload = { fileName: string; bytes: Uint8Array };
 
 /**
- * The file, if `actor` may see it: its owner or an admin. Returns null otherwise,
+ * The file, if `actor` may see it: its owner, an admin, or an alumnus the student sent
+ * it to with a referral request they have not withdrawn. Returns null otherwise,
  * so callers answer 404 and never reveal that a resume exists.
  */
 export async function getResumeForDownload(
@@ -127,7 +129,11 @@ export async function getResumeForDownload(
     select: { userId: true, fileName: true, storageKey: true },
   });
   if (!resume) return null;
-  if (resume.userId !== actor.id && actor.role !== "ADMIN") return null;
+  const allowed =
+    resume.userId === actor.id ||
+    actor.role === "ADMIN" ||
+    (actor.role === "ALUMNI" && (await canAlumnusSeeResume(actor.id, resumeId, deps.db)));
+  if (!allowed) return null;
   const bytes = await deps.storage.get(resume.storageKey);
   return bytes ? { fileName: resume.fileName, bytes } : null;
 }

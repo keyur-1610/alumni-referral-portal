@@ -1,11 +1,15 @@
 ﻿/**
  * Demo data for local development: `npm run db:seed`.
- * Safe to run repeatedly: it upserts by email and only creates missing requests and profiles.
+ * Safe to run repeatedly: it upserts by email and only creates missing requests, profiles,
+ * resumes and referral requests. Demo resumes are written to UPLOAD_DIR.
  * Never run against production.
  */
 import "dotenv/config";
+import { createHash, randomUUID } from "node:crypto";
+import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { createLocalStorage } from "../src/lib/storage";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to seed a production database.");
@@ -141,6 +145,62 @@ const studentProfiles: Record<string, { branch: string; gradYear: number; skills
   "2203031050102": { branch: "Information Technology", gradYear: 2026, skills: ["Python", "SQL"] },
 };
 
+// Demo referral requests: [student enrollment, alumnus email, role, status, alumnus note].
+const referrals: [
+  string,
+  string,
+  string,
+  "PENDING" | "ACCEPTED" | "DECLINED" | "REFERRED",
+  string?,
+][] = [
+  ["2203031050101", "priya.iyer@example.com", "Associate Software Engineer", "PENDING"],
+  [
+    "2203031050101",
+    "arjun.nair@example.com",
+    "Data Analyst Trainee",
+    "REFERRED",
+    "Submitted your referral. Good luck with the test!",
+  ],
+  [
+    "2203031050102",
+    "priya.iyer@example.com",
+    "Systems Engineer",
+    "ACCEPTED",
+    "Happy to help. Send me the job ID when it opens.",
+  ],
+  [
+    "2203031050102",
+    "arjun.nair@example.com",
+    "Business Analyst",
+    "DECLINED",
+    "Our team is not hiring freshers this quarter.",
+  ],
+];
+
+const storage = createLocalStorage(path.resolve(process.env.UPLOAD_DIR || ".uploads"));
+
+/** The student's current resume, creating a tiny demo PDF if they have none. */
+async function demoResume(userId: string, name: string) {
+  const current = await db.resume.findFirst({
+    where: { userId, replacedAt: null, deletedAt: null },
+  });
+  if (current) return current;
+  const id = randomUUID();
+  const key = `resumes/${userId}/${id}.pdf`;
+  const bytes = new TextEncoder().encode(`%PDF-1.4\n% Demo resume for ${name}\n%%EOF\n`);
+  await storage.put(key, bytes);
+  return db.resume.create({
+    data: {
+      id,
+      userId,
+      fileName: `${name} Resume.pdf`,
+      sizeBytes: bytes.byteLength,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      storageKey: key,
+    },
+  });
+}
+
 const keys = (skills: string[]) => skills.map((s) => s.toLowerCase());
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -206,6 +266,38 @@ async function main() {
         ...(reviewed && reviewer
           ? { reviewedById: reviewer.id, reviewedAt: daysAgo(14 - i), reviewNote: a.note ?? null }
           : {}),
+      },
+    });
+  }
+
+  for (const [i, [enrollment, alumnusEmail, roleTitle, status, note]] of referrals.entries()) {
+    const student = await db.user.findUniqueOrThrow({
+      where: { email: `${enrollment}@paruluniversity.ac.in` },
+    });
+    const alumnus = await db.user.findUniqueOrThrow({
+      where: { email: alumnusEmail },
+      include: { alumniProfile: true },
+    });
+    const existing = await db.referralRequest.count({
+      where: { studentId: student.id, alumniId: alumnus.id },
+    });
+    if (existing > 0 || !alumnus.alumniProfile) continue;
+    const resume = await demoResume(student.id, student.name ?? "Student");
+    const answered = status !== "PENDING";
+    const closed = status === "DECLINED" || status === "REFERRED";
+    await db.referralRequest.create({
+      data: {
+        studentId: student.id,
+        alumniId: alumnus.id,
+        resumeId: resume.id,
+        company: alumnus.alumniProfile.company,
+        roleTitle,
+        message: `Hi ${alumnus.name}, I am a final-year student and would love a referral for the ${roleTitle} role. My resume is attached.`,
+        status,
+        responseNote: note ?? null,
+        createdAt: daysAgo(8 - i),
+        respondedAt: answered ? daysAgo(6 - i) : null,
+        closedAt: closed ? daysAgo(5 - i) : null,
       },
     });
   }
