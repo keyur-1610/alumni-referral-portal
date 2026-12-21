@@ -52,6 +52,15 @@ jobs:
 
       - run: npm ci
 
+      # S3-compatible storage for the storage tests and the end-to-end run. Started here
+      # because service containers cannot be given a command.
+      - name: Start S3 storage (SeaweedFS)
+        run: >-
+          docker run -d --name s3 -p 8333:8333
+          -v "${{ github.workspace }}/docker/s3.json:/etc/seaweedfs/s3.json:ro"
+          chrislusf/seaweedfs:4.59
+          server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+
       - name: Lint
         run: npm run lint
       - name: Typecheck

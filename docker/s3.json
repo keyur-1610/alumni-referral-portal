@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "portal",
+      "credentials": [
+        { "accessKey": "portal-dev-key", "secretKey": "portal-dev-secret-not-for-production" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
