@@ -23,6 +23,7 @@ A web app where Parul University students ask verified alumni for job referrals.
 
   Rules: the student needs a profile and a resume; the alumnus must be verified and open to referrals; one open request per student and alumnus; at most 10 open requests and 5 new requests a day per student. Withdrawing a request also removes the alumnus's access to the resume. Requests do not expire.
 
+- **Admin referral overview.** Admins see every referral request at `/admin/referrals`: totals by status, how many were sent in the last 7 days, and how many have waited more than 7 days for a reply. They can filter by status, company, a student's or alumnus's name or email, and "waiting more than 7 days". Each request shows both people, the dates, the student's message, the alumnus's note and the resume. The page is read-only. The admin dashboard links to it.
 - **Mock interviews.** An alumnus turns on "Open to mock interviews" in their profile and adds the times they are free at `/interviews/slots`: a start time, a length (30, 45 or 60 minutes) and a video-call link they paste in. Students book a free time from the alumnus's card in the directory, choosing Technical, HR or Behavioural and saying what they want to practise. The booking is confirmed at once and both people get an email with the time and link. Either side can cancel until the interview starts. Once it has started, the alumnus marks it a no-show or sends feedback: a 1–5 rating for communication, problem solving and technical depth, plus written notes. The student reads it at `/interviews`.
 
   | From   | To        | Who                                     |
@@ -108,7 +109,7 @@ src/
     referrals/      Student's requests; new/ request form; inbox/ alumnus's inbox
     interviews/     Both sides' interviews; slots/ alumnus's times; book/[alumniId] booking form
     resumes/[id]    Resume download (owner, admins, alumni it was sent to)
-    admin/          Admin review queue
+    admin/          verifications/ review queue; referrals/ read-only overview of all requests
   server/           Business logic: authorization, onboarding, verification, profiles, resumes, referrals, interviews
     auth/adapter.ts Auth.js database adapter with login-attempt limits
   lib/              Database client, env checks, email, rate limiting, validation

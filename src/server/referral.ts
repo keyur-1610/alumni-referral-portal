@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import type { ReferralStatus } from "@/generated/prisma/enums";
 import { newReferralRequestEmail, referralUpdateEmail } from "@/emails/referral";
 import { db, type DbClient } from "@/lib/db";
@@ -5,7 +6,13 @@ import { sendEmail as defaultSendEmail, type SendEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
 import { consumeRateLimit, minutesUntil, RATE_LIMITS } from "@/lib/rate-limit";
 import { fail, fieldErrorsFrom, isUniqueViolation, ok, type Result } from "@/lib/result";
-import { referralRequestSchema, referralResponseSchema } from "@/lib/validation/referral";
+import {
+  ADMIN_REFERRAL_PAGE_SIZE,
+  type AdminReferralFilter,
+  referralRequestSchema,
+  referralResponseSchema,
+  STALE_AFTER_DAYS,
+} from "@/lib/validation/referral";
 import { assertRole, type CurrentUser } from "@/server/authz";
 
 export type ReferralDeps = {
@@ -472,4 +479,140 @@ export async function canAlumnusSeeResume(
     select: { id: true },
   });
   return request !== null;
+}
+
+// ---------------------------------------------------------------------------
+// Admin overview (read-only)
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Waiting for the alumnus for longer than STALE_AFTER_DAYS. */
+function staleWhere(now: Date): Prisma.ReferralRequestWhereInput {
+  return { status: "PENDING", createdAt: { lt: new Date(now.getTime() - STALE_AFTER_DAYS * DAY) } };
+}
+
+export type AdminReferral = {
+  id: string;
+  status: ReferralStatus;
+  company: string;
+  roleTitle: string;
+  jobUrl: string | null;
+  message: string;
+  responseNote: string | null;
+  createdAt: Date;
+  respondedAt: Date | null;
+  closedAt: Date | null;
+  /** Whole days since it was sent, for requests still waiting for the alumnus. */
+  waitingDays: number | null;
+  stale: boolean;
+  student: { name: string | null; email: string };
+  alumnus: { name: string | null; email: string };
+  resume: { id: string; fileName: string; available: boolean };
+};
+
+export type AdminReferralPage = {
+  entries: AdminReferral[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
+
+/** Every referral request, newest first, with the admin page's filters. Admins only. */
+export async function listReferralsForAdmin(
+  actor: CurrentUser | null,
+  filter: AdminReferralFilter,
+  deps: Pick<ReferralDeps, "db" | "now"> = defaultDeps(),
+): Promise<AdminReferralPage> {
+  assertRole(actor, ["ADMIN"]);
+  const now = deps.now();
+  const person = filter.person
+    ? ({ contains: filter.person, mode: "insensitive" } as const)
+    : undefined;
+  const and: Prisma.ReferralRequestWhereInput[] = [];
+  if (filter.status) and.push({ status: filter.status });
+  if (filter.company) and.push({ company: { contains: filter.company, mode: "insensitive" } });
+  if (filter.stale) and.push(staleWhere(now));
+  if (person) {
+    and.push({
+      OR: [
+        { student: { name: person } },
+        { student: { email: person } },
+        { alumnus: { name: person } },
+        { alumnus: { email: person } },
+      ],
+    });
+  }
+  const where: Prisma.ReferralRequestWhereInput = and.length ? { AND: and } : {};
+
+  const total = await deps.db.referralRequest.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / ADMIN_REFERRAL_PAGE_SIZE));
+  const page = Math.min(filter.page, pageCount);
+  const rows = await deps.db.referralRequest.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    skip: (page - 1) * ADMIN_REFERRAL_PAGE_SIZE,
+    take: ADMIN_REFERRAL_PAGE_SIZE,
+    select: {
+      id: true,
+      status: true,
+      company: true,
+      roleTitle: true,
+      jobUrl: true,
+      message: true,
+      responseNote: true,
+      createdAt: true,
+      respondedAt: true,
+      closedAt: true,
+      student: { select: { name: true, email: true } },
+      alumnus: { select: { name: true, email: true } },
+      resume: { select: { id: true, fileName: true, deletedAt: true } },
+    },
+  });
+
+  const staleBefore = now.getTime() - STALE_AFTER_DAYS * DAY;
+  return {
+    entries: rows.map(({ resume, ...row }) => ({
+      ...row,
+      waitingDays:
+        row.status === "PENDING"
+          ? Math.max(0, Math.floor((now.getTime() - row.createdAt.getTime()) / DAY))
+          : null,
+      stale: row.status === "PENDING" && row.createdAt.getTime() < staleBefore,
+      resume: { id: resume.id, fileName: resume.fileName, available: resume.deletedAt === null },
+    })),
+    total,
+    page,
+    pageCount,
+  };
+}
+
+export type ReferralStats = {
+  byStatus: Record<ReferralStatus, number>;
+  sentLastWeek: number;
+  stale: number;
+};
+
+/** Totals for the admin page and dashboard. Admins only. */
+export async function referralStats(
+  actor: CurrentUser | null,
+  deps: Pick<ReferralDeps, "db" | "now"> = defaultDeps(),
+): Promise<ReferralStats> {
+  assertRole(actor, ["ADMIN"]);
+  const now = deps.now();
+  const [groups, sentLastWeek, stale] = await Promise.all([
+    deps.db.referralRequest.groupBy({ by: ["status"], _count: { _all: true } }),
+    deps.db.referralRequest.count({
+      where: { createdAt: { gte: new Date(now.getTime() - 7 * DAY) } },
+    }),
+    deps.db.referralRequest.count({ where: staleWhere(now) }),
+  ]);
+  const byStatus: Record<ReferralStatus, number> = {
+    PENDING: 0,
+    ACCEPTED: 0,
+    DECLINED: 0,
+    REFERRED: 0,
+    WITHDRAWN: 0,
+  };
+  for (const group of groups) byStatus[group.status] = group._count._all;
+  return { byStatus, sentLastWeek, stale };
 }

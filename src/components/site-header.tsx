@@ -51,6 +51,11 @@ export async function SiteHeader() {
                 <Link href="/admin/verifications">Verifications</Link>
               </Button>
             ) : null}
+            {user.role === "ADMIN" ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/admin/referrals">Referrals</Link>
+              </Button>
+            ) : null}
             <form action={signOutAction}>
               <Button type="submit" variant="outline" size="sm">
                 Sign out

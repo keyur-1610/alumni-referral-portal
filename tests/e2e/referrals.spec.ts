@@ -1,43 +1,12 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { E2E_REFERRAL_ADMIN_EMAIL } from "../../playwright.config";
-import { approvedAlumnus, expectAccessible, newStudent, PDF } from "./helpers";
-
-async function alumnusOpenToReferrals(browser: Browser, company: string): Promise<Page> {
-  const page = await approvedAlumnus(browser, E2E_REFERRAL_ADMIN_EMAIL);
-  await page.goto("/profile");
-  await page.getByLabel("Full name").fill("Referral Alumnus");
-  await page.getByLabel("Branch").selectOption("Computer Science and Engineering");
-  await page.getByLabel("Graduation year").fill("2019");
-  await page.getByLabel("Current company").fill(company);
-  await page.getByLabel("Job title").fill("Senior Engineer");
-  await page.getByRole("button", { name: "Save profile" }).click();
-  await expect(page.getByText("Profile saved.")).toBeVisible();
-  return page;
-}
-
-async function studentWithResume(browser: Browser): Promise<Page> {
-  const page = await newStudent(browser);
-  await page.getByLabel("Full name").fill("Referral Student");
-  await page.getByLabel("Branch").selectOption("Information Technology");
-  await page.getByLabel("Expected graduation year").fill(String(new Date().getFullYear() + 1));
-  await page.getByLabel("Skills (optional)").fill("TypeScript, SQL");
-  await page.getByRole("button", { name: "Save profile" }).click();
-  await expect(page.getByText("Profile saved.")).toBeVisible();
-  await page.getByLabel("Upload a PDF").setInputFiles({
-    name: "Referral Student CV.pdf",
-    mimeType: "application/pdf",
-    buffer: PDF,
-  });
-  await page.getByRole("button", { name: "Upload resume" }).click();
-  await expect(page.getByText("Resume uploaded.")).toBeVisible();
-  return page;
-}
+import { alumnusOpenToReferrals, expectAccessible, studentWithResume } from "./helpers";
 
 test("a student asks an alumnus for a referral and follows it to the end", async ({ browser }) => {
   // Signs up an alumnus, an admin and a student: slower than the default timeout allows.
   test.setTimeout(120_000);
   const company = `Globex ${Date.now()}`;
-  const alumnus = await alumnusOpenToReferrals(browser, company);
+  const alumnus = await alumnusOpenToReferrals(browser, E2E_REFERRAL_ADMIN_EMAIL, company);
   const student = await studentWithResume(browser);
 
   // The student finds the alumnus and opens the request form from their card.
@@ -119,7 +88,7 @@ test("a student withdraws a request, and the alumnus loses access to the resume"
 }) => {
   test.setTimeout(120_000);
   const company = `Initech ${Date.now()}`;
-  const alumnus = await alumnusOpenToReferrals(browser, company);
+  const alumnus = await alumnusOpenToReferrals(browser, E2E_REFERRAL_ADMIN_EMAIL, company);
   const student = await studentWithResume(browser);
 
   await student.goto(`/alumni?company=${encodeURIComponent(company)}`);

@@ -231,6 +231,8 @@ model ReferralRequest {
   @@index([alumniId, status, createdAt])
   @@index([studentId, createdAt])
   @@index([resumeId])
+  // Admin list: filter by status, newest first.
+  @@index([status, createdAt])
   @@map("referral_requests")
 }
 
