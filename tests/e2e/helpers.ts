@@ -59,6 +59,11 @@ export async function signIn(page: Page, email: string): Promise<void> {
 export async function expectAccessible(page: Page): Promise<void> {
   // Next.js streams <title> after the first paint; wait for it before auditing.
   await expect(page).toHaveTitle(/\S/);
+  // A button still fading back from its disabled (pending) state fails the contrast check
+  // at random. Settle every transition so axe sees the final colours.
+  await page.addStyleTag({
+    content: "*, *::before, *::after { transition: none !important; animation: none !important; }",
+  });
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(
     results.violations.map(
