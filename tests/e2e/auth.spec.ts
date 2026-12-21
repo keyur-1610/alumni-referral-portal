@@ -37,12 +37,42 @@ test("a wrong login code shows a clear error", async ({ page }) => {
   await page.getByLabel("6-digit code").fill(code === "000000" ? "111111" : "000000");
   await page.getByRole("button", { name: "Sign in" }).click();
   // Next.js renders its own empty role="alert" route announcer, so match ours by text.
-  await expect(page.getByRole("alert").filter({ hasText: "wrong or has expired" })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "wrong, expired or already used" }),
+  ).toBeVisible();
 
   // The right code still works after one wrong try.
   await page.getByLabel("6-digit code").fill(code);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/onboarding\/role/);
+});
+
+test("the code form submits once, so a double-click cannot use up the code", async ({ page }) => {
+  const email = uniqueEmail("double-click");
+  const since = new Date(Date.now() - 1000);
+  await page.goto("/login");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Send me a code" }).click();
+  await expect(page).toHaveURL(/\/login\/verify/);
+
+  // Delay each sign-in request a little, as a slow server would, and count them.
+  let callbacks = 0;
+  await page.route("**/api/auth/callback/**", async (route) => {
+    callbacks += 1;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+
+  await page.getByLabel("6-digit code").fill(await codeSentTo(email, since));
+  // A double-click: the second click lands while the first sign-in is still on its way.
+  await page.evaluate(() => {
+    const button = document.querySelector<HTMLButtonElement>("form button[type=submit]")!;
+    button.click();
+    setTimeout(() => button.click(), 30);
+  });
+
+  await expect(page).toHaveURL(/\/onboarding\/role/);
+  expect(callbacks).toBe(1);
 });
 
 test("an invalid email is rejected with a field error", async ({ page }) => {
