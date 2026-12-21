@@ -44,7 +44,14 @@ export default async function AlumniDirectoryPage({ searchParams }: PageProps<"/
         <p className="text-muted-foreground">Verified alumni of Parul University.</p>
       </div>
 
-      <form method="get" action="/alumni" role="search" className="space-y-4 rounded-xl border p-4">
+      {/* Keyed by the filters, so the fields reset when "Clear filters" navigates on the client. */}
+      <form
+        key={pageHref(filter, 1)}
+        method="get"
+        action="/alumni"
+        role="search"
+        className="space-y-4 rounded-xl border p-4"
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="company">Company</Label>
