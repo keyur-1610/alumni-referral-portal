@@ -55,7 +55,7 @@ You need Node 26 (see `.nvmrc`) and Docker.
 ```bash
 npm install
 cp .env.example .env          # then set AUTH_SECRET: npx auth secret
-docker compose up -d          # Postgres on port 5433, plus an empty test database
+docker compose up -d          # Postgres on port 5433 (plus a test database) and S3 storage on 8333
 npm run db:migrate            # create the tables
 npm run db:seed               # optional: demo students, alumni, resumes, referrals and interviews
 npm run dev                   # http://localhost:3000
@@ -67,20 +67,27 @@ Postgres runs on port **5433**, not 5432, so it does not clash with a Postgres a
 
 ## Environment variables
 
-| Variable                     | Required       | What it does                                                                                  |
-| ---------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | Yes            | Postgres connection string.                                                                   |
-| `AUTH_SECRET`                | Yes            | At least 32 characters. Generate with `npx auth secret`.                                      |
-| `AUTH_TRUST_HOST`            | Outside Vercel | Set to `true` for local development and CI.                                                   |
-| `APP_URL`                    | Yes            | Public base URL, used in links inside emails.                                                 |
-| `EMAIL_TRANSPORT`            | Yes            | `outbox` (writes to `.outbox/emails.jsonl`) or `resend` (sends real email).                   |
-| `RESEND_API_KEY`             | With `resend`  | Resend API key.                                                                               |
-| `EMAIL_FROM`                 | Yes            | Sender, e.g. `Alumni Portal <noreply@your-domain>`.                                           |
-| `ADMIN_EMAILS`               | No             | Comma-separated addresses that get the admin role when they first sign in.                    |
-| `UPLOAD_DIR`                 | No             | Folder for uploaded resumes. Defaults to `.uploads`. Local disk only (see below).             |
-| `CRON_SECRET`                | No             | Secret for scheduled jobs, at least 32 characters. Empty switches them off (they answer 404). |
-| `ALLOW_OUTBOX_IN_PRODUCTION` | No             | Only for the end-to-end test run. The server refuses `outbox` in production otherwise.        |
-| `TEST_DATABASE_URL`          | No             | Database for tests. Defaults to `alumni_portal_test` on port 5433.                            |
+| Variable                            | Required       | What it does                                                                                  |
+| ----------------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                      | Yes            | Postgres connection string.                                                                   |
+| `AUTH_SECRET`                       | Yes            | At least 32 characters. Generate with `npx auth secret`.                                      |
+| `AUTH_TRUST_HOST`                   | Outside Vercel | Set to `true` for local development and CI.                                                   |
+| `APP_URL`                           | Yes            | Public base URL, used in links inside emails.                                                 |
+| `EMAIL_TRANSPORT`                   | Yes            | `outbox` (writes to `.outbox/emails.jsonl`) or `resend` (sends real email).                   |
+| `RESEND_API_KEY`                    | With `resend`  | Resend API key.                                                                               |
+| `EMAIL_FROM`                        | Yes            | Sender, e.g. `Alumni Portal <noreply@your-domain>`.                                           |
+| `ADMIN_EMAILS`                      | No             | Comma-separated addresses that get the admin role when they first sign in.                    |
+| `STORAGE_DRIVER`                    | No             | `local` (default, development only) or `s3`. Production refuses `local`.                      |
+| `UPLOAD_DIR`                        | No             | Folder for resumes with the `local` driver. Defaults to `.uploads`.                           |
+| `S3_ENDPOINT`                       | With `s3`      | Bucket endpoint, e.g. `https://s3.us-west-004.backblazeb2.com`.                               |
+| `S3_REGION`                         | No             | Bucket region, e.g. `us-west-004`. Defaults to `auto`.                                        |
+| `S3_BUCKET`                         | With `s3`      | Bucket name. Keep the bucket private.                                                         |
+| `S3_ACCESS_KEY_ID`                  | With `s3`      | Access key for the bucket.                                                                    |
+| `S3_SECRET_ACCESS_KEY`              | With `s3`      | Secret for that key.                                                                          |
+| `ALLOW_LOCAL_STORAGE_IN_PRODUCTION` | No             | Only for trying a production build locally with the `local` driver.                           |
+| `CRON_SECRET`                       | No             | Secret for scheduled jobs, at least 32 characters. Empty switches them off (they answer 404). |
+| `ALLOW_OUTBOX_IN_PRODUCTION`        | No             | Only for the end-to-end test run. The server refuses `outbox` in production otherwise.        |
+| `TEST_DATABASE_URL`                 | No             | Database for tests. Defaults to `alumni_portal_test` on port 5433.                            |
 
 All variables are checked at startup in `src/lib/env.ts`; a missing or invalid one stops the server with a message that lists each problem.
 
@@ -130,7 +137,17 @@ tests/e2e           Playwright tests for the main user flows
 
 **Rate limiting.** Counters live in the `rate_limits` table (there is no Redis). Each sign-in attempt is counted before the code is checked, and an address is locked after 5 attempts in 10 minutes.
 
-**File storage.** Resumes are saved on local disk under `UPLOAD_DIR`, which is free and fine for development and testing. It does not suit hosts without a lasting disk (such as Vercel), so before a real deployment, add a cloud bucket driver behind the `FileStorage` interface in `src/lib/storage.ts`. Files are checked to really be PDFs (not only named `.pdf`), are always downloaded rather than shown inline, and are served only through `/resumes/[id]`, which checks who is asking.
+**File storage.** Resumes are stored through the `FileStorage` interface in `src/lib/storage.ts`. With `STORAGE_DRIVER=local` (the default) they go to `UPLOAD_DIR` on disk, which is fine for development. Hosts without a lasting disk, such as Vercel, need `STORAGE_DRIVER=s3`: any S3-compatible bucket works, and the server refuses to start in production with `local`. Files are checked to really be PDFs (not only named `.pdf`), are always downloaded rather than shown inline, and are served only through `/resumes/[id]`, which checks who is asking and then reads the file from storage. The bucket stays private, and there are no public or signed links.
+
+Setting up a free Backblaze B2 bucket (10 GB free, no card needed at the time of writing):
+
+1. Create a Backblaze account and a **private** bucket, e.g. `portal-resumes`. Note its endpoint, e.g. `s3.us-west-004.backblazeb2.com`.
+2. Under Application Keys, add a key limited to that bucket with read and write access.
+3. Set `STORAGE_DRIVER=s3`, `S3_ENDPOINT=https://<endpoint>`, `S3_REGION=<the part after "s3.", e.g. us-west-004>`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` (the keyID) and `S3_SECRET_ACCESS_KEY` (the applicationKey).
+
+Cloudflare R2 also works: use `https://<account-id>.r2.cloudflarestorage.com` as the endpoint and `auto` as the region.
+
+Locally, `docker compose up -d` also starts SeaweedFS, an S3-compatible server on port 8333 (keys in `docker/s3.json`). The storage tests and the end-to-end run use it, so the S3 driver is tested against a real S3 API.
 
 **Double bookings.** A partial unique index allows one booking per slot that is not cancelled. Bookings also take a per-student Postgres advisory lock and a row lock on the slot, so the "2 upcoming" limit holds even with two tabs, and a slot cannot be booked while it is being removed. Adding a time takes a per-alumnus lock, so two times added at once cannot overlap.
 

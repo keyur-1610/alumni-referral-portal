@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { TEST_S3 } from "./tests/support/s3";
 
 const PORT = 3100;
 const TEST_DATABASE_URL =
@@ -10,6 +11,8 @@ export const E2E_REFERRAL_ADMIN_EMAIL = "referral-admin@e2e.test";
 export const E2E_INTERVIEW_ADMIN_EMAIL = "interview-admin@e2e.test";
 export const E2E_OVERVIEW_ADMIN_EMAIL = "overview-admin@e2e.test";
 export const E2E_EXPIRY_ADMIN_EMAIL = "expiry-admin@e2e.test";
+/** A separate bucket from the unit tests. */
+export const E2E_S3 = { ...TEST_S3, bucket: process.env.E2E_S3_BUCKET ?? "portal-e2e" };
 export const E2E_CRON_SECRET = "e2e-cron-secret-that-is-at-least-32-chars";
 
 export default defineConfig({
@@ -50,7 +53,13 @@ export default defineConfig({
         E2E_OVERVIEW_ADMIN_EMAIL,
         E2E_EXPIRY_ADMIN_EMAIL,
       ].join(","),
-      UPLOAD_DIR: ".uploads/e2e",
+      // Resumes go through a real S3-compatible bucket (SeaweedFS from docker-compose.yml).
+      STORAGE_DRIVER: "s3",
+      S3_ENDPOINT: E2E_S3.endpoint,
+      S3_REGION: E2E_S3.region,
+      S3_BUCKET: E2E_S3.bucket,
+      S3_ACCESS_KEY_ID: E2E_S3.accessKeyId,
+      S3_SECRET_ACCESS_KEY: E2E_S3.secretAccessKey,
       CRON_SECRET: E2E_CRON_SECRET,
     },
   },

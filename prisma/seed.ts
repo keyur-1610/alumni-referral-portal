@@ -1,15 +1,14 @@
 ﻿/**
  * Demo data for local development: `npm run db:seed`.
  * Safe to run repeatedly: it upserts by email and only creates missing requests, profiles,
- * resumes, referral requests and mock interviews. Demo resumes are written to UPLOAD_DIR.
+ * resumes, referral requests and mock interviews. Demo resumes go to the configured storage.
  * Never run against production.
  */
 import "dotenv/config";
 import { createHash, randomUUID } from "node:crypto";
-import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { createLocalStorage } from "../src/lib/storage";
+import { getStorage } from "../src/lib/storage";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("Refusing to seed a production database.");
@@ -226,7 +225,8 @@ function istAt(days: number, hour: number): Date {
   );
 }
 
-const storage = createLocalStorage(path.resolve(process.env.UPLOAD_DIR || ".uploads"));
+// Local disk or the S3 bucket, whichever STORAGE_DRIVER selects.
+const storage = getStorage();
 
 /** The student's current resume, creating a tiny demo PDF if they have none. */
 async function demoResume(userId: string, name: string) {
