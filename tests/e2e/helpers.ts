@@ -107,3 +107,40 @@ export async function newStudent(browser: Browser): Promise<Page> {
   await expect(page).toHaveURL(/\/profile/);
   return page;
 }
+
+/** An approved alumnus at `company` with a saved profile (open to referrals by default). */
+export async function alumnusOpenToReferrals(
+  browser: Browser,
+  adminEmail: string,
+  company: string,
+): Promise<Page> {
+  const page = await approvedAlumnus(browser, adminEmail);
+  await page.goto("/profile");
+  await page.getByLabel("Full name").fill("Referral Alumnus");
+  await page.getByLabel("Branch").selectOption("Computer Science and Engineering");
+  await page.getByLabel("Graduation year").fill("2019");
+  await page.getByLabel("Current company").fill(company);
+  await page.getByLabel("Job title").fill("Senior Engineer");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText("Profile saved.")).toBeVisible();
+  return page;
+}
+
+/** A student with a saved profile and an uploaded resume. */
+export async function studentWithResume(browser: Browser): Promise<Page> {
+  const page = await newStudent(browser);
+  await page.getByLabel("Full name").fill("Referral Student");
+  await page.getByLabel("Branch").selectOption("Information Technology");
+  await page.getByLabel("Expected graduation year").fill(String(new Date().getFullYear() + 1));
+  await page.getByLabel("Skills (optional)").fill("TypeScript, SQL");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText("Profile saved.")).toBeVisible();
+  await page.getByLabel("Upload a PDF").setInputFiles({
+    name: "Referral Student CV.pdf",
+    mimeType: "application/pdf",
+    buffer: PDF,
+  });
+  await page.getByRole("button", { name: "Upload resume" }).click();
+  await expect(page.getByText("Resume uploaded.")).toBeVisible();
+  return page;
+}
