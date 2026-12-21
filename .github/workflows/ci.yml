@@ -59,7 +59,8 @@ jobs:
           docker run -d --name s3 -p 8333:8333
           -v "${{ github.workspace }}/docker/s3.json:/etc/seaweedfs/s3.json:ro"
           chrislusf/seaweedfs:4.59
-          server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+          server -dir=/data -volume.max=100 -master.volumeSizeLimitMB=64
+          -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
 
       - name: Lint
         run: npm run lint
@@ -76,6 +77,10 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
         run: npx playwright test
+
+      - name: S3 storage logs
+        if: failure()
+        run: docker logs --tail 200 s3
 
       - name: Upload Playwright report
         if: failure()
