@@ -13,6 +13,8 @@ export const RATE_LIMITS = {
   collegeCodeByUser: { limit: 5, windowSeconds: 60 * 60 },
   /** Resume uploads per user. */
   resumeUploadByUser: { limit: 10, windowSeconds: 60 * 60 },
+  /** New referral requests per student. */
+  referralRequestByStudent: { limit: 5, windowSeconds: 24 * 60 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult = { allowed: boolean; count: number; retryAfterSeconds: number };
