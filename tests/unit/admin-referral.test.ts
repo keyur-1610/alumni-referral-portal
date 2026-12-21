@@ -180,7 +180,7 @@ describe("referralStats", () => {
     await request(aarav, arjun, { daysAgo: 1, status: "REFERRED" });
     await request(diya, arjun, { daysAgo: 30, status: "WITHDRAWN" });
     expect(await referralStats(admin, deps)).toEqual({
-      byStatus: { PENDING: 1, ACCEPTED: 1, DECLINED: 0, REFERRED: 1, WITHDRAWN: 1 },
+      byStatus: { PENDING: 1, ACCEPTED: 1, DECLINED: 0, REFERRED: 1, WITHDRAWN: 1, EXPIRED: 0 },
       sentLastWeek: 2,
       stale: 1,
     });

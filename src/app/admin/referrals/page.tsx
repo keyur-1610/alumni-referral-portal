@@ -23,6 +23,7 @@ const STATUSES = [
   { value: "REFERRED", label: "Referred" },
   { value: "DECLINED", label: "Declined" },
   { value: "WITHDRAWN", label: "Withdrawn" },
+  { value: "EXPIRED", label: "Expired" },
 ] as const;
 
 function first(value: string | string[] | undefined): string | undefined {
@@ -76,6 +77,7 @@ export default async function AdminReferralsPage({ searchParams }: PageProps<"/a
             ["Referred", stats.byStatus.REFERRED],
             ["Declined", stats.byStatus.DECLINED],
             ["Withdrawn", stats.byStatus.WITHDRAWN],
+            ["Expired", stats.byStatus.EXPIRED],
             ["Sent in the last 7 days", stats.sentLastWeek],
             [`Waiting over ${STALE_AFTER_DAYS} days`, stats.stale],
           ].map(([label, value]) => (

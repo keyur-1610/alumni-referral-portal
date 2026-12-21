@@ -4,6 +4,7 @@ import { LocalTime } from "@/components/local-time";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EXPIRE_AFTER_DAYS } from "@/lib/validation/referral";
 import { guardPage } from "@/server/authz";
 import { listSentRequests, OPEN_STATUSES, type SentRequest } from "@/server/referral";
 import { ReferralStatusBadge } from "./status-badge";
@@ -42,7 +43,8 @@ export default async function ReferralsPage({ searchParams }: PageProps<"/referr
               <h2>No requests yet</h2>
             </CardTitle>
             <CardDescription>
-              Find an alumnus who is open to referrals and ask them from their card.
+              Find an alumnus who is open to referrals and ask them from their card. Requests with
+              no answer after {EXPIRE_AFTER_DAYS} days expire.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -77,6 +79,19 @@ function SentRequestCard({ request }: { request: SentRequest }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
+        {request.status === "EXPIRED" ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="text-muted-foreground">
+              {alumnus} did not answer within {EXPIRE_AFTER_DAYS} days, so this request expired and
+              your resume is no longer shared with them.
+            </p>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/referrals/new?to=${request.alumnus.id}`}>
+                Ask again<span className="sr-only"> for {label}</span>
+              </Link>
+            </Button>
+          </div>
+        ) : null}
         {request.responseNote ? (
           <div>
             <p className="font-medium">Note from {alumnus}</p>

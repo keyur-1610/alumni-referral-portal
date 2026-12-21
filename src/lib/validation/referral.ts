@@ -68,6 +68,8 @@ export type ReferralResponseInput = z.infer<typeof referralResponseSchema>;
 export const ADMIN_REFERRAL_PAGE_SIZE = 20;
 /** Requests unanswered for longer than this count as "waiting too long". */
 export const STALE_AFTER_DAYS = 7;
+/** Requests still waiting for the alumnus after this long expire. */
+export const EXPIRE_AFTER_DAYS = 14;
 
 const filterText = (max: number) =>
   z
@@ -81,7 +83,7 @@ const filterText = (max: number) =>
 /** Query-string filters for the admin referrals page. Bad values fall back to defaults. */
 export const adminReferralFilterSchema = z.object({
   status: z
-    .enum(["PENDING", "ACCEPTED", "DECLINED", "REFERRED", "WITHDRAWN"])
+    .enum(["PENDING", "ACCEPTED", "DECLINED", "REFERRED", "WITHDRAWN", "EXPIRED"])
     .optional()
     .catch(undefined),
   company: filterText(100),

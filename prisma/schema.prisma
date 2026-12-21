@@ -28,6 +28,7 @@ enum ReferralStatus {
   DECLINED // the alumnus said no
   REFERRED // the alumnus submitted the referral
   WITHDRAWN // the student cancelled it
+  EXPIRED // still PENDING after EXPIRE_AFTER_DAYS: closed without an answer
 }
 
 enum InterviewType {
