@@ -24,7 +24,7 @@ A web app where Parul University students ask verified alumni for job referrals.
 
   Rules: the student needs a profile and a resume; the alumnus must be verified and open to referrals; one open request per student and alumnus; at most 10 open requests and 5 new requests a day per student. Withdrawing a request also removes the alumnus's access to the resume.
 
-  **Expiry.** A request still waiting for an answer after 14 days (`EXPIRE_AFTER_DAYS` in `src/lib/validation/referral.ts`) expires. The student gets an email and can ask the same alumnus again straight away; an expired request no longer counts towards their open requests. The alumnus no longer sees it, and can no longer download the resume. Accepted requests never expire. There is no scheduler yet, so expiry runs as a quick database update before any referral page or action reads or changes requests (`expireOverdueReferrals` in `src/server/referral.ts`). The page is always right, but the email goes out the next time someone uses the referral pages rather than exactly at day 14. When the app is deployed, a scheduled job can call the same function.
+  **Expiry.** A request still waiting for an answer after 14 days (`EXPIRE_AFTER_DAYS` in `src/lib/validation/referral.ts`) expires. The student gets an email and can ask the same alumnus again straight away; an expired request no longer counts towards their open requests. The alumnus no longer sees it, and can no longer download the resume. Accepted requests never expire. There is no scheduler yet, so expiry runs as a quick database update before any referral page or action reads or changes requests (`expireOverdueReferrals` in `src/server/referral.ts`). The page is always right. Emails go out from the daily job (see Scheduled jobs below), or earlier if someone uses the referral pages first.
 
 - **Admin referral overview.** Admins see every referral request at `/admin/referrals`: totals by status, how many were sent in the last 7 days, and how many have waited more than 7 days for a reply. They can filter by status, company, a student's or alumnus's name or email, and "waiting more than 7 days". Each request shows both people, the dates, the student's message, the alumnus's note and the resume. The page is read-only. The admin dashboard links to it.
 - **Mock interviews.** An alumnus turns on "Open to mock interviews" in their profile and adds the times they are free at `/interviews/slots`: a start time, a length (30, 45 or 60 minutes) and a video-call link they paste in. Students book a free time from the alumnus's card in the directory, choosing Technical, HR or Behavioural and saying what they want to practise. The booking is confirmed at once and both people get an email with the time and link. Either side can cancel until the interview starts. Once it has started, the alumnus marks it a no-show or sends feedback: a 1–5 rating for communication, problem solving and technical depth, plus written notes. The student reads it at `/interviews`.
@@ -67,19 +67,20 @@ Postgres runs on port **5433**, not 5432, so it does not clash with a Postgres a
 
 ## Environment variables
 
-| Variable                     | Required       | What it does                                                                           |
-| ---------------------------- | -------------- | -------------------------------------------------------------------------------------- |
-| `DATABASE_URL`               | Yes            | Postgres connection string.                                                            |
-| `AUTH_SECRET`                | Yes            | At least 32 characters. Generate with `npx auth secret`.                               |
-| `AUTH_TRUST_HOST`            | Outside Vercel | Set to `true` for local development and CI.                                            |
-| `APP_URL`                    | Yes            | Public base URL, used in links inside emails.                                          |
-| `EMAIL_TRANSPORT`            | Yes            | `outbox` (writes to `.outbox/emails.jsonl`) or `resend` (sends real email).            |
-| `RESEND_API_KEY`             | With `resend`  | Resend API key.                                                                        |
-| `EMAIL_FROM`                 | Yes            | Sender, e.g. `Alumni Portal <noreply@your-domain>`.                                    |
-| `ADMIN_EMAILS`               | No             | Comma-separated addresses that get the admin role when they first sign in.             |
-| `UPLOAD_DIR`                 | No             | Folder for uploaded resumes. Defaults to `.uploads`. Local disk only (see below).      |
-| `ALLOW_OUTBOX_IN_PRODUCTION` | No             | Only for the end-to-end test run. The server refuses `outbox` in production otherwise. |
-| `TEST_DATABASE_URL`          | No             | Database for tests. Defaults to `alumni_portal_test` on port 5433.                     |
+| Variable                     | Required       | What it does                                                                                  |
+| ---------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`               | Yes            | Postgres connection string.                                                                   |
+| `AUTH_SECRET`                | Yes            | At least 32 characters. Generate with `npx auth secret`.                                      |
+| `AUTH_TRUST_HOST`            | Outside Vercel | Set to `true` for local development and CI.                                                   |
+| `APP_URL`                    | Yes            | Public base URL, used in links inside emails.                                                 |
+| `EMAIL_TRANSPORT`            | Yes            | `outbox` (writes to `.outbox/emails.jsonl`) or `resend` (sends real email).                   |
+| `RESEND_API_KEY`             | With `resend`  | Resend API key.                                                                               |
+| `EMAIL_FROM`                 | Yes            | Sender, e.g. `Alumni Portal <noreply@your-domain>`.                                           |
+| `ADMIN_EMAILS`               | No             | Comma-separated addresses that get the admin role when they first sign in.                    |
+| `UPLOAD_DIR`                 | No             | Folder for uploaded resumes. Defaults to `.uploads`. Local disk only (see below).             |
+| `CRON_SECRET`                | No             | Secret for scheduled jobs, at least 32 characters. Empty switches them off (they answer 404). |
+| `ALLOW_OUTBOX_IN_PRODUCTION` | No             | Only for the end-to-end test run. The server refuses `outbox` in production otherwise.        |
+| `TEST_DATABASE_URL`          | No             | Database for tests. Defaults to `alumni_portal_test` on port 5433.                            |
 
 All variables are checked at startup in `src/lib/env.ts`; a missing or invalid one stops the server with a message that lists each problem.
 
@@ -132,6 +133,14 @@ tests/e2e           Playwright tests for the main user flows
 **File storage.** Resumes are saved on local disk under `UPLOAD_DIR`, which is free and fine for development and testing. It does not suit hosts without a lasting disk (such as Vercel), so before a real deployment, add a cloud bucket driver behind the `FileStorage` interface in `src/lib/storage.ts`. Files are checked to really be PDFs (not only named `.pdf`), are always downloaded rather than shown inline, and are served only through `/resumes/[id]`, which checks who is asking.
 
 **Double bookings.** A partial unique index allows one booking per slot that is not cancelled. Bookings also take a per-student Postgres advisory lock and a row lock on the slot, so the "2 upcoming" limit holds even with two tabs, and a slot cannot be booked while it is being removed. Adding a time takes a per-alumnus lock, so two times added at once cannot overlap.
+
+**Scheduled jobs.** `GET /api/cron/expire-referrals` expires overdue referral requests and emails the students, then answers `{ "expired": <count> }`. It runs only for requests with `Authorization: Bearer <CRON_SECRET>`, and answers 404 when `CRON_SECRET` is not set. `vercel.json` runs it daily at 09:00 IST (`30 3 * * *` UTC); on Vercel, set `CRON_SECRET` and Vercel Cron sends the header itself. Elsewhere, call it from any scheduler:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://your-domain/api/cron/expire-referrals
+```
+
+Pages also expire requests when they read them, so a missed run only delays the emails.
 
 **Testing on Windows.** Run tests from a terminal whose current folder starts with an upper-case `C:\`. From a lower-case `c:\` (as VS Code sometimes opens it), Vitest loads itself twice and every test file fails to start with "Cannot read properties of undefined (reading 'config')".
 
