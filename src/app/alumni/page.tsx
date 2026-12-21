@@ -147,7 +147,7 @@ function AlumniCard({ entry, canAsk }: { entry: DirectoryEntry; canAsk: boolean 
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <h2>{entry.name ?? "Alumnus"}</h2>
-          {entry.openToReferrals ? <Badge>Open to referrals</Badge> : null}
+          {entry.openToReferrals ? <Badge variant="highlight">Open to referrals</Badge> : null}
           {entry.openToInterviews ? <Badge variant="secondary">Mock interviews</Badge> : null}
         </CardTitle>
       </CardHeader>

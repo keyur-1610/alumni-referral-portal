@@ -1,4 +1,4 @@
-# Alumni Referral Portal
+# Parul Alumni Connect
 
 A web app where Parul University students ask verified alumni for job referrals.
 
@@ -36,6 +36,20 @@ A web app where Parul University students ask verified alumni for job referrals.
   | Booked | No-show   | Alumnus, after it starts                |
 
   Rules: times start at least 2 hours ahead and at most 30 days ahead, and one alumnus's times cannot overlap; an alumnus can have up to 30 free times at once. Students need a profile, can book until 1 hour before the start, and can have 2 upcoming interviews in total and 1 with any one alumnus. If the student cancels, the time opens up for others; if the alumnus cancels, the time is removed. All times are entered and shown in IST (`TIME_ZONE` in `src/config/college.ts`). There is no calendar or video-call integration.
+
+## Branding
+
+The product is **Parul Alumni Connect**. Its name, tagline and colours live in `src/config/brand.ts`, and the theme tokens in `src/app/globals.css` use the same values.
+
+| Colour     | Hex       | Used for                            |
+| ---------- | --------- | ----------------------------------- |
+| Navy       | `#13294B` | Primary buttons, header, headings   |
+| Amber      | `#F2A900` | The logo's dot and small highlights |
+| Amber text | `#B7791F` | Amber for large text on white       |
+| Mist       | `#F7F8FA` | Page background                     |
+| Ink        | `#0F172A` | Body text                           |
+
+Headings use Space Grotesk and body text uses Inter. The logo is drawn in `src/components/logo.tsx`; the favicon (`src/app/icon.svg`, `favicon.ico`), home-screen icon (`apple-icon.tsx`) and link preview (`opengraph-image.tsx`) use the same mark.
 
 ## Tech stack
 
@@ -75,7 +89,7 @@ Postgres runs on port **5433**, not 5432, so it does not clash with a Postgres a
 | `APP_URL`                           | Yes            | Public base URL, used in links inside emails.                                                 |
 | `EMAIL_TRANSPORT`                   | Yes            | `outbox` (writes to `.outbox/emails.jsonl`) or `resend` (sends real email).                   |
 | `RESEND_API_KEY`                    | With `resend`  | Resend API key.                                                                               |
-| `EMAIL_FROM`                        | Yes            | Sender, e.g. `Alumni Portal <noreply@your-domain>`.                                           |
+| `EMAIL_FROM`                        | Yes            | Sender, e.g. `Parul Alumni Connect <noreply@your-domain>`.                                    |
 | `ADMIN_EMAILS`                      | No             | Comma-separated addresses that get the admin role when they first sign in.                    |
 | `STORAGE_DRIVER`                    | No             | `local` (default, development only) or `s3`. Production refuses `local`.                      |
 | `UPLOAD_DIR`                        | No             | Folder for resumes with the `local` driver. Defaults to `.uploads`.                           |

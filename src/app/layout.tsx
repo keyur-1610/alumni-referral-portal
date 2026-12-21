@@ -1,22 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, Space_Grotesk } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
+import { BRAND } from "@/config/brand";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+});
 
 export const metadata: Metadata = {
-  title: { default: "Alumni Portal", template: "%s | Alumni Portal" },
-  description: "Mock interviews and job referrals from verified alumni.",
+  // Read directly, not through getEnv(), so a build without the full env still works.
+  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+  title: { default: BRAND.name, template: `%s | ${BRAND.name}` },
+  description: BRAND.tagline,
+  applicationName: BRAND.name,
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: BRAND.colors.navy,
+};
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // Font variables go on <html> because globals.css applies font-sans there.
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
       <body className="antialiased">
         <a
           href="#main"

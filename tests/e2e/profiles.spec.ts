@@ -1,6 +1,12 @@
 import { type Browser, expect, test } from "@playwright/test";
 import { E2E_DIRECTORY_ADMIN_EMAIL } from "../../playwright.config";
-import { approvedAlumnus as approve, expectAccessible, newStudent, PDF } from "./helpers";
+import {
+  approvedAlumnus as approve,
+  clickNavLink,
+  expectAccessible,
+  newStudent,
+  PDF,
+} from "./helpers";
 
 const approvedAlumnus = (browser: Browser) => approve(browser, E2E_DIRECTORY_ADMIN_EMAIL);
 
@@ -92,7 +98,7 @@ test("students find verified alumni by company and skill", async ({ browser }) =
   await alumnus.context().close();
 
   const student = await newStudent(browser);
-  await student.getByRole("link", { name: "Find alumni" }).click();
+  await clickNavLink(student, "Find alumni");
   await expect(student).toHaveURL(/\/alumni$/);
 
   await student.getByLabel("Company", { exact: true }).fill(company.toLowerCase());

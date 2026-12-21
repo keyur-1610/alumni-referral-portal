@@ -1,3 +1,5 @@
+import { BRAND } from "@/config/brand";
+
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -9,10 +11,14 @@ export function escapeHtml(value: string): string {
 
 /** Minimal, inline-styled wrapper that renders well in most email clients. */
 export function emailLayout(title: string, bodyHtml: string): string {
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f5f5f5;font-family:Arial,sans-serif;color:#171717">
-<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:8px;padding:24px">
-<h1 style="font-size:20px;margin:0 0 16px">${escapeHtml(title)}</h1>
+  const { navy, amber, mist, ink } = BRAND.colors;
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:${mist};font-family:Arial,sans-serif;color:${ink}">
+<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden">
+<div style="background:${navy};padding:14px 24px;color:#fff;font-weight:bold;font-size:15px"><span style="color:${amber}">&#9679;</span> ${escapeHtml(BRAND.name)}</div>
+<div style="padding:24px">
+<h1 style="font-size:20px;margin:0 0 16px;color:${navy}">${escapeHtml(title)}</h1>
 ${bodyHtml}
-<p style="font-size:12px;color:#525252;margin-top:24px">Alumni Mentorship &amp; Referral Portal</p>
+<p style="font-size:12px;color:#475569;margin-top:24px">${escapeHtml(BRAND.tagline)}</p>
+</div>
 </div></body></html>`;
 }
