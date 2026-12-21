@@ -6,16 +6,15 @@ import { EMAIL_PROVIDER_ID } from "@/auth";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { getCurrentUser } from "@/server/authz";
 import { LOGIN_EMAIL_COOKIE } from "../constants";
+import { CodeForm } from "./code-form";
 
 export const metadata = { title: "Enter your code" };
 
 const ERROR_MESSAGES: Record<string, string> = {
   Verification:
-    "That code is wrong or has expired. Use the code from the latest email. After 5 wrong tries, wait 10 minutes and request a new code.",
+    "That code is wrong, expired or already used. Each code works once: use the code from the latest email, or request a new one. After 5 wrong tries, wait 10 minutes.",
   AccessDenied: "This account cannot sign in. Contact an admin if you think this is a mistake.",
 };
 
@@ -56,36 +55,7 @@ export default async function VerifyLoginPage({
           </Alert>
         ) : null}
         {email ? (
-          // Plain GET form to Auth.js's callback: works without JavaScript.
-          <form
-            action={`/api/auth/callback/${EMAIL_PROVIDER_ID}`}
-            method="get"
-            className="space-y-4"
-          >
-            <input type="hidden" name="email" value={email} />
-            <input type="hidden" name="callbackUrl" value="/dashboard" />
-            <div className="space-y-2">
-              <Label htmlFor="token">6-digit code</Label>
-              <Input
-                id="token"
-                name="token"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                autoFocus
-                aria-describedby="token-hint"
-                className="text-center text-lg tracking-[0.5em]"
-              />
-              <p id="token-hint" className="text-muted-foreground text-sm">
-                Check your spam folder if you do not see it.
-              </p>
-            </div>
-            <Button type="submit" className="w-full">
-              Sign in
-            </Button>
-          </form>
+          <CodeForm action={`/api/auth/callback/${EMAIL_PROVIDER_ID}`} email={email} />
         ) : null}
         <Button asChild variant="link" className="px-0">
           <Link href="/login">
