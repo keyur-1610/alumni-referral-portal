@@ -1,42 +1,8 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, test } from "@playwright/test";
 import { E2E_DIRECTORY_ADMIN_EMAIL } from "../../playwright.config";
-import { codeSentTo, expectAccessible, signIn, uniqueCollegeEmail, uniqueEmail } from "./helpers";
+import { approvedAlumnus as approve, expectAccessible, newStudent, PDF } from "./helpers";
 
-const PDF = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
-
-/** Signs up an alumnus, has the admin approve them, and returns their page. */
-async function approvedAlumnus(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  const collegeEmail = uniqueCollegeEmail();
-  await signIn(page, uniqueEmail("dir-alumnus"));
-  await page.getByLabel("I am an alumnus / alumna").check();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/alumni\/verify/);
-  const since = new Date(Date.now() - 1000);
-  await page.getByLabel("College email", { exact: true }).fill(collegeEmail);
-  await page.getByRole("button", { name: "Send code" }).click();
-  await page.getByLabel("6-digit code").fill(await codeSentTo(collegeEmail, since));
-  await page.getByRole("button", { name: "Confirm code" }).click();
-  await expect(page.getByText("Waiting for admin approval")).toBeVisible();
-
-  const admin = await (await browser.newContext()).newPage();
-  await signIn(admin, E2E_DIRECTORY_ADMIN_EMAIL);
-  await admin.goto("/admin/verifications");
-  const card = admin.getByRole("listitem").filter({ hasText: collegeEmail });
-  await card.getByRole("button", { name: /^Approve/ }).click();
-  await expect(card).toHaveCount(0);
-  await admin.context().close();
-  return page;
-}
-
-async function newStudent(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await signIn(page, uniqueCollegeEmail());
-  await page.getByLabel("I am a student").check();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/profile/);
-  return page;
-}
+const approvedAlumnus = (browser: Browser) => approve(browser, E2E_DIRECTORY_ADMIN_EMAIL);
 
 test("a student fills in their profile and manages their resume", async ({ browser }) => {
   test.setTimeout(60_000);
