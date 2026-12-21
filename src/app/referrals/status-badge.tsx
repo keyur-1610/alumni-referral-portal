@@ -7,6 +7,7 @@ const STATUS = {
   DECLINED: { label: "Declined", variant: "outline" },
   REFERRED: { label: "Referred", variant: "default" },
   WITHDRAWN: { label: "Withdrawn", variant: "outline" },
+  EXPIRED: { label: "Expired", variant: "outline" },
 } as const satisfies Record<
   ReferralStatus,
   { label: string; variant: "default" | "secondary" | "outline" }
