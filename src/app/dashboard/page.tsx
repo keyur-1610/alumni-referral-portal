@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/db";
 import { type CurrentUser, guardPage, isApprovedAlumni } from "@/server/authz";
+import { countInterviews } from "@/server/interview";
 import { countRequests } from "@/server/referral";
 import { getMyVerification } from "@/server/verification";
 
@@ -31,7 +32,9 @@ export default async function DashboardPage() {
       {user.role === "ADMIN" ? <AdminSummary /> : null}
       {user.role === "ALUMNI" ? <AlumniSummary user={user} /> : null}
       {user.role === "STUDENT" ? <StudentSummary user={user} /> : null}
+      {user.role === "STUDENT" ? <StudentInterviewSummary user={user} /> : null}
       {user.role === "ALUMNI" ? <AlumniReferralSummary user={user} /> : null}
+      {user.role === "ALUMNI" ? <AlumniInterviewSummary user={user} /> : null}
       {user.role === "ALUMNI" ? <AlumniProfileSummary user={user} /> : null}
     </div>
   );
@@ -93,6 +96,61 @@ async function StudentSummary({ user }: { user: CurrentUser }) {
         </CardContent>
       </Card>
     </>
+  );
+}
+
+async function StudentInterviewSummary({ user }: { user: CurrentUser }) {
+  const counts = await countInterviews(user);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Mock interviews</h2>
+        </CardTitle>
+        <CardDescription>
+          {counts.upcoming > 0 || counts.completed > 0
+            ? `${counts.upcoming} upcoming, ${counts.completed} completed.`
+            : "Practise with a verified alumnus. Book a time from their card in the directory."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button asChild variant="outline">
+          <Link href="/interviews">Your interviews</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+async function AlumniInterviewSummary({ user }: { user: CurrentUser }) {
+  const [approved, counts] = await Promise.all([isApprovedAlumni(user.id), countInterviews(user)]);
+  if (!approved && counts.upcoming + counts.awaitingOutcome === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <h2>Mock interviews</h2>
+          {counts.awaitingOutcome > 0 ? (
+            <Badge>{counts.awaitingOutcome} need feedback</Badge>
+          ) : null}
+        </CardTitle>
+        <CardDescription>
+          {counts.awaitingOutcome > 0
+            ? `${counts.awaitingOutcome} ${counts.awaitingOutcome === 1 ? "interview is" : "interviews are"} waiting for your feedback.`
+            : counts.upcoming > 0
+              ? `${counts.upcoming} upcoming ${counts.upcoming === 1 ? "interview" : "interviews"}.`
+              : "Add times you are free, and students can book a mock interview with you."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button asChild variant={counts.awaitingOutcome > 0 ? "default" : "outline"}>
+          <Link href="/interviews">Booked interviews</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/interviews/slots">Your interview times</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -29,6 +29,7 @@ export default async function ProfilePage() {
     saved.location = me.alumniProfile?.location ?? "";
     // New alumni start as open to referrals.
     saved.openToReferrals = (me.alumniProfile?.openToReferrals ?? true) ? "on" : "";
+    saved.openToInterviews = me.alumniProfile?.openToInterviews ? "on" : "";
   }
 
   return (

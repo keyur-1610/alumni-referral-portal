@@ -38,6 +38,11 @@ export async function SiteHeader() {
             ) : null}
             {user.role === "STUDENT" || user.role === "ALUMNI" ? (
               <Button asChild variant="ghost" size="sm">
+                <Link href="/interviews">Interviews</Link>
+              </Button>
+            ) : null}
+            {user.role === "STUDENT" || user.role === "ALUMNI" ? (
+              <Button asChild variant="ghost" size="sm">
                 <Link href="/profile">Profile</Link>
               </Button>
             ) : null}
