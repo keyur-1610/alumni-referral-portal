@@ -84,6 +84,7 @@ export async function saveAlumniProfile(
     bio: profile.bio ?? null,
     linkedinUrl: profile.linkedinUrl ?? null,
     openToReferrals: profile.openToReferrals,
+    openToInterviews: profile.openToInterviews,
   };
   await deps.db.$transaction([
     deps.db.user.update({ where: { id: user.id }, data: { name } }),
@@ -108,6 +109,7 @@ export type DirectoryEntry = {
   bio: string | null;
   linkedinUrl: string | null;
   openToReferrals: boolean;
+  openToInterviews: boolean;
 };
 
 export type DirectoryPage = {
@@ -156,6 +158,7 @@ export async function searchAlumni(
       bio: true,
       linkedinUrl: true,
       openToReferrals: true,
+      openToInterviews: true,
       user: { select: { name: true } },
     },
   });

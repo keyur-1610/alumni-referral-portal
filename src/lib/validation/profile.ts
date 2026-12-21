@@ -108,6 +108,12 @@ export function studentProfileSchema(currentYear: number) {
   });
 }
 
+// An unchecked checkbox is simply missing from the form data.
+const checkbox = z
+  .unknown()
+  .optional()
+  .transform((value) => value === "on" || value === "true" || value === true);
+
 export function alumniProfileSchema(currentYear: number) {
   return z.object({
     ...commonFields,
@@ -115,11 +121,8 @@ export function alumniProfileSchema(currentYear: number) {
     company: requiredText(100, "Company"),
     jobTitle: requiredText(100, "Job title"),
     location: optionalText(100, "Location"),
-    // An unchecked checkbox is simply missing from the form data.
-    openToReferrals: z
-      .unknown()
-      .optional()
-      .transform((value) => value === "on" || value === "true" || value === true),
+    openToReferrals: checkbox,
+    openToInterviews: checkbox,
   });
 }
 

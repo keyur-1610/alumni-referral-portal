@@ -141,6 +141,7 @@ function AlumniCard({ entry, canAsk }: { entry: DirectoryEntry; canAsk: boolean 
         <CardTitle className="flex flex-wrap items-center gap-2">
           <h2>{entry.name ?? "Alumnus"}</h2>
           {entry.openToReferrals ? <Badge>Open to referrals</Badge> : null}
+          {entry.openToInterviews ? <Badge variant="secondary">Mock interviews</Badge> : null}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -194,14 +195,24 @@ function AlumniCard({ entry, canAsk }: { entry: DirectoryEntry; canAsk: boolean 
             <span className="sr-only"> of {entry.name ?? "this alumnus"} (opens in a new tab)</span>
           </a>
         ) : null}
-        {canAsk && entry.openToReferrals ? (
-          <div>
-            <Button asChild size="sm">
-              <Link href={`/referrals/new?to=${entry.userId}`}>
-                Ask for a referral
-                <span className="sr-only"> from {entry.name ?? "this alumnus"}</span>
-              </Link>
-            </Button>
+        {canAsk && (entry.openToReferrals || entry.openToInterviews) ? (
+          <div className="flex flex-wrap gap-2">
+            {entry.openToReferrals ? (
+              <Button asChild size="sm">
+                <Link href={`/referrals/new?to=${entry.userId}`}>
+                  Ask for a referral
+                  <span className="sr-only"> from {entry.name ?? "this alumnus"}</span>
+                </Link>
+              </Button>
+            ) : null}
+            {entry.openToInterviews ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/interviews/book/${entry.userId}`}>
+                  Book a mock interview
+                  <span className="sr-only"> with {entry.name ?? "this alumnus"}</span>
+                </Link>
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </CardContent>

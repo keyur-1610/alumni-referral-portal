@@ -127,22 +127,39 @@ export function ProfileForm({
         )}
       </div>
       {isAlumni ? (
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-4">
-          <input
-            type="checkbox"
-            name="openToReferrals"
-            defaultChecked={values.openToReferrals === "on"}
-            aria-describedby="openToReferrals-hint"
-            className="mt-1 size-4"
-          />
-          <span>
-            <span className="block font-medium">Open to referrals</span>
-            <span id="openToReferrals-hint" className="text-muted-foreground block text-sm">
-              Students can see that you are willing to refer them at{" "}
-              {values.company || "your company"}.
+        <>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-4">
+            <input
+              type="checkbox"
+              name="openToReferrals"
+              defaultChecked={values.openToReferrals === "on"}
+              aria-describedby="openToReferrals-hint"
+              className="mt-1 size-4"
+            />
+            <span>
+              <span className="block font-medium">Open to referrals</span>
+              <span id="openToReferrals-hint" className="text-muted-foreground block text-sm">
+                Students can see that you are willing to refer them at{" "}
+                {values.company || "your company"}.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-4">
+            <input
+              type="checkbox"
+              name="openToInterviews"
+              defaultChecked={values.openToInterviews === "on"}
+              aria-describedby="openToInterviews-hint"
+              className="mt-1 size-4"
+            />
+            <span>
+              <span className="block font-medium">Open to mock interviews</span>
+              <span id="openToInterviews-hint" className="text-muted-foreground block text-sm">
+                Students can book the interview times you add on the Interviews page.
+              </span>
+            </span>
+          </label>
+        </>
       ) : null}
       <SubmitButton pendingText="Saving…">Save profile</SubmitButton>
     </form>

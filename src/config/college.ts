@@ -34,3 +34,9 @@ export const BRANCHES = [
 ] as const;
 
 export type Branch = (typeof BRANCHES)[number];
+
+/**
+ * Time zone for entering and showing interview times. India has no daylight saving,
+ * so the offset is fixed.
+ */
+export const TIME_ZONE = { id: "Asia/Kolkata", label: "IST", offset: "+05:30" } as const;
