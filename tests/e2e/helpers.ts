@@ -144,3 +144,16 @@ export async function studentWithResume(browser: Browser): Promise<Page> {
   await expect(page.getByText("Resume uploaded.")).toBeVisible();
   return page;
 }
+
+/**
+ * Follows a link in the header. On phones the links sit behind the Menu button, so this
+ * opens it first.
+ */
+export async function clickNavLink(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole("button", { name: "Menu" });
+  if (await menu.isVisible()) {
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+  }
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+}
