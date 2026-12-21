@@ -64,3 +64,35 @@ export const referralResponseSchema = z.object({
 });
 
 export type ReferralResponseInput = z.infer<typeof referralResponseSchema>;
+
+export const ADMIN_REFERRAL_PAGE_SIZE = 20;
+/** Requests unanswered for longer than this count as "waiting too long". */
+export const STALE_AFTER_DAYS = 7;
+
+const filterText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((value) => (value ? value : undefined))
+    .catch(undefined);
+
+/** Query-string filters for the admin referrals page. Bad values fall back to defaults. */
+export const adminReferralFilterSchema = z.object({
+  status: z
+    .enum(["PENDING", "ACCEPTED", "DECLINED", "REFERRED", "WITHDRAWN"])
+    .optional()
+    .catch(undefined),
+  company: filterText(100),
+  /** Part of the student's or the alumnus's name or email. */
+  person: filterText(100),
+  stale: z
+    .string()
+    .optional()
+    .transform((value) => value === "1" || value === "on")
+    .catch(false),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1).catch(1),
+});
+
+export type AdminReferralFilter = z.infer<typeof adminReferralFilterSchema>;
