@@ -1,7 +1,7 @@
 ﻿/**
  * Demo data for local development: `npm run db:seed`.
  * Safe to run repeatedly: it upserts by email and only creates missing requests, profiles,
- * resumes and referral requests. Demo resumes are written to UPLOAD_DIR.
+ * resumes, referral requests and mock interviews. Demo resumes are written to UPLOAD_DIR.
  * Never run against production.
  */
 import "dotenv/config";
@@ -177,6 +177,55 @@ const referrals: [
   ],
 ];
 
+// Demo interview times, in IST: [alumnus email, days from today, hour, minutes long].
+// Bookings refer to these by index.
+const interviewSlots: [string, number, number, 30 | 45 | 60][] = [
+  ["priya.iyer@example.com", 1, 10, 45],
+  ["priya.iyer@example.com", 2, 18, 45],
+  ["priya.iyer@example.com", 4, 11, 60],
+  ["priya.iyer@example.com", -1, 17, 45],
+  ["arjun.nair@example.com", 3, 17, 30],
+  ["arjun.nair@example.com", -3, 16, 45],
+];
+
+// Demo bookings of the slots above, by index.
+type DemoBooking = {
+  slot: number;
+  enrollment: string;
+  type: "TECHNICAL" | "HR" | "BEHAVIOURAL";
+  status: "BOOKED" | "COMPLETED";
+  feedback?: { communication: number; problemSolving: number; technical: number; notes: string };
+};
+const interviews: DemoBooking[] = [
+  // Upcoming.
+  { slot: 1, enrollment: "2203031050101", type: "TECHNICAL", status: "BOOKED" },
+  // Held yesterday; Priya has not left feedback yet.
+  { slot: 3, enrollment: "2203031050102", type: "HR", status: "BOOKED" },
+  // Held three days ago, with feedback.
+  {
+    slot: 5,
+    enrollment: "2203031050101",
+    type: "BEHAVIOURAL",
+    status: "COMPLETED",
+    feedback: {
+      communication: 4,
+      problemSolving: 3,
+      technical: 4,
+      notes:
+        "Good examples from your projects. Use the STAR format so each answer ends with the result.",
+    },
+  },
+];
+
+/** `hour`:00 IST, `days` from today's date in IST. */
+function istAt(days: number, hour: number): Date {
+  const offset = 5.5 * 60 * 60 * 1000;
+  const today = new Date(Date.now() + offset);
+  return new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + days, hour) - offset,
+  );
+}
+
 const storage = createLocalStorage(path.resolve(process.env.UPLOAD_DIR || ".uploads"));
 
 /** The student's current resume, creating a tiny demo PDF if they have none. */
@@ -298,6 +347,66 @@ async function main() {
         createdAt: daysAgo(8 - i),
         respondedAt: answered ? daysAgo(6 - i) : null,
         closedAt: closed ? daysAgo(5 - i) : null,
+      },
+    });
+  }
+
+  // Mock interviews: only for alumni who have no interview times yet, so reruns add nothing.
+  const slotIds: (string | null)[] = [];
+  // Per alumnus: whether to seed their times (only if they have none yet).
+  const seedTimes = new Map<string, boolean>();
+  for (const [email, days, hour, minutes] of interviewSlots) {
+    const alumnus = await db.user.findUniqueOrThrow({ where: { email } });
+    if (!seedTimes.has(email)) {
+      const fresh = (await db.interviewSlot.count({ where: { alumniId: alumnus.id } })) === 0;
+      seedTimes.set(email, fresh);
+      if (fresh) {
+        await db.alumniProfile.update({
+          where: { userId: alumnus.id },
+          data: { openToInterviews: true },
+        });
+      }
+    }
+    if (!seedTimes.get(email)) {
+      slotIds.push(null);
+      continue;
+    }
+    const startsAt = istAt(days, hour);
+    const slot = await db.interviewSlot.create({
+      data: {
+        alumniId: alumnus.id,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + minutes * 60 * 1000),
+        meetingUrl: `https://meet.example.com/demo-${slotIds.length + 1}`,
+      },
+    });
+    slotIds.push(slot.id);
+  }
+  for (const { slot: index, enrollment, type, status, feedback } of interviews) {
+    const slotId = slotIds[index];
+    if (!slotId) continue;
+    const slot = await db.interviewSlot.findUniqueOrThrow({ where: { id: slotId } });
+    const student = await db.user.findUniqueOrThrow({
+      where: { email: `${enrollment}@paruluniversity.ac.in` },
+    });
+    await db.mockInterview.create({
+      data: {
+        slotId,
+        studentId: student.id,
+        alumniId: slot.alumniId,
+        type,
+        status,
+        focusNote: "I want to practise explaining my final-year project clearly.",
+        createdAt: new Date(slot.startsAt.getTime() - 2 * 24 * 60 * 60 * 1000),
+        ...(feedback
+          ? {
+              ratingCommunication: feedback.communication,
+              ratingProblemSolving: feedback.problemSolving,
+              ratingTechnical: feedback.technical,
+              feedbackNotes: feedback.notes,
+              markedAt: slot.endsAt,
+            }
+          : {}),
       },
     });
   }

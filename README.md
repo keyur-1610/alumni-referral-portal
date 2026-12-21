@@ -2,7 +2,7 @@
 
 A web app where Parul University students ask verified alumni for job referrals.
 
-**Status:** Module 1 (sign-in, roles, alumni verification), Module 2 (profiles, resumes, alumni directory) and Module 3 (referral requests) are done.
+**Status:** Module 1 (sign-in, roles, alumni verification), Module 2 (profiles, resumes, alumni directory), Module 3 (referral requests) and Module 4 (mock interviews) are done.
 
 ## What works today
 
@@ -22,6 +22,16 @@ A web app where Parul University students ask verified alumni for job referrals.
   | Waiting / Accepted | Withdrawn | Student |
 
   Rules: the student needs a profile and a resume; the alumnus must be verified and open to referrals; one open request per student and alumnus; at most 10 open requests and 5 new requests a day per student. Withdrawing a request also removes the alumnus's access to the resume. Requests do not expire.
+
+- **Mock interviews.** An alumnus turns on "Open to mock interviews" in their profile and adds the times they are free at `/interviews/slots`: a start time, a length (30, 45 or 60 minutes) and a video-call link they paste in. Students book a free time from the alumnus's card in the directory, choosing Technical, HR or Behavioural and saying what they want to practise. The booking is confirmed at once and both people get an email with the time and link. Either side can cancel until the interview starts. Once it has started, the alumnus marks it a no-show or sends feedback: a 1–5 rating for communication, problem solving and technical depth, plus written notes. The student reads it at `/interviews`.
+
+  | From   | To        | Who                                     |
+  | ------ | --------- | --------------------------------------- |
+  | Booked | Cancelled | Student or alumnus, before it starts    |
+  | Booked | Completed | Alumnus, after it starts, with feedback |
+  | Booked | No-show   | Alumnus, after it starts                |
+
+  Rules: times start at least 2 hours ahead and at most 30 days ahead, and one alumnus's times cannot overlap; an alumnus can have up to 30 free times at once. Students need a profile, can book until 1 hour before the start, and can have 2 upcoming interviews in total and 1 with any one alumnus. If the student cancels, the time opens up for others; if the alumnus cancels, the time is removed. All times are entered and shown in IST (`TIME_ZONE` in `src/config/college.ts`). There is no calendar or video-call integration.
 
 ## Tech stack
 
@@ -43,7 +53,7 @@ npm install
 cp .env.example .env          # then set AUTH_SECRET: npx auth secret
 docker compose up -d          # Postgres on port 5433, plus an empty test database
 npm run db:migrate            # create the tables
-npm run db:seed               # optional: demo students, alumni, resumes and referral requests
+npm run db:seed               # optional: demo students, alumni, resumes, referrals and interviews
 npm run dev                   # http://localhost:3000
 ```
 
@@ -96,9 +106,10 @@ src/
     alumni/         Alumni directory (search by company and skill)
     profile/        Profile form and resume upload
     referrals/      Student's requests; new/ request form; inbox/ alumnus's inbox
+    interviews/     Both sides' interviews; slots/ alumnus's times; book/[alumniId] booking form
     resumes/[id]    Resume download (owner, admins, alumni it was sent to)
     admin/          Admin review queue
-  server/           Business logic: authorization, onboarding, verification, profiles, resumes, referrals
+  server/           Business logic: authorization, onboarding, verification, profiles, resumes, referrals, interviews
     auth/adapter.ts Auth.js database adapter with login-attempt limits
   lib/              Database client, env checks, email, rate limiting, validation
   emails/           Email templates
@@ -116,6 +127,8 @@ tests/e2e           Playwright tests for the main user flows
 
 **File storage.** Resumes are saved on local disk under `UPLOAD_DIR`, which is free and fine for development and testing. It does not suit hosts without a lasting disk (such as Vercel), so before a real deployment, add a cloud bucket driver behind the `FileStorage` interface in `src/lib/storage.ts`. Files are checked to really be PDFs (not only named `.pdf`), are always downloaded rather than shown inline, and are served only through `/resumes/[id]`, which checks who is asking.
 
+**Double bookings.** A partial unique index allows one booking per slot that is not cancelled. Bookings also take a per-student Postgres advisory lock and a row lock on the slot, so the "2 upcoming" limit holds even with two tabs, and a slot cannot be booked while it is being removed. Adding a time takes a per-alumnus lock, so two times added at once cannot overlap.
+
 **Testing on Windows.** Run tests from a terminal whose current folder starts with an upper-case `C:\`. From a lower-case `c:\` (as VS Code sometimes opens it), Vitest loads itself twice and every test file fails to start with "Cannot read properties of undefined (reading 'config')".
 
-**Database tables.** `users`, `verification_requests`, `student_profiles`, `alumni_profiles`, `resumes`, `referral_requests`, and three tables needed by the setup above: `sessions` and `verification_tokens` (Auth.js) and `rate_limits`.
+**Database tables.** `users`, `verification_requests`, `student_profiles`, `alumni_profiles`, `resumes`, `referral_requests`, `interview_slots`, `mock_interviews`, and three tables needed by the setup above: `sessions` and `verification_tokens` (Auth.js) and `rate_limits`.
