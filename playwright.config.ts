@@ -10,6 +10,7 @@ export const E2E_REFERRAL_ADMIN_EMAIL = "referral-admin@e2e.test";
 export const E2E_INTERVIEW_ADMIN_EMAIL = "interview-admin@e2e.test";
 export const E2E_OVERVIEW_ADMIN_EMAIL = "overview-admin@e2e.test";
 export const E2E_EXPIRY_ADMIN_EMAIL = "expiry-admin@e2e.test";
+export const E2E_CRON_SECRET = "e2e-cron-secret-that-is-at-least-32-chars";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -50,6 +51,7 @@ export default defineConfig({
         E2E_EXPIRY_ADMIN_EMAIL,
       ].join(","),
       UPLOAD_DIR: ".uploads/e2e",
+      CRON_SECRET: E2E_CRON_SECRET,
     },
   },
 });
