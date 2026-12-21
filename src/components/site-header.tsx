@@ -26,6 +26,16 @@ export async function SiteHeader() {
                 <Link href="/alumni">Find alumni</Link>
               </Button>
             ) : null}
+            {user.role === "STUDENT" ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/referrals">My requests</Link>
+              </Button>
+            ) : null}
+            {user.role === "ALUMNI" ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/referrals/inbox">Requests</Link>
+              </Button>
+            ) : null}
             {user.role === "STUDENT" || user.role === "ALUMNI" ? (
               <Button asChild variant="ghost" size="sm">
                 <Link href="/profile">Profile</Link>

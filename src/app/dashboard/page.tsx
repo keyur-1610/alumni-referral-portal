@@ -3,7 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/db";
-import { type CurrentUser, guardPage } from "@/server/authz";
+import { type CurrentUser, guardPage, isApprovedAlumni } from "@/server/authz";
+import { countRequests } from "@/server/referral";
 import { getMyVerification } from "@/server/verification";
 
 export const metadata = { title: "Dashboard" };
@@ -30,19 +31,22 @@ export default async function DashboardPage() {
       {user.role === "ADMIN" ? <AdminSummary /> : null}
       {user.role === "ALUMNI" ? <AlumniSummary user={user} /> : null}
       {user.role === "STUDENT" ? <StudentSummary user={user} /> : null}
+      {user.role === "ALUMNI" ? <AlumniReferralSummary user={user} /> : null}
       {user.role === "ALUMNI" ? <AlumniProfileSummary user={user} /> : null}
     </div>
   );
 }
 
 async function StudentSummary({ user }: { user: CurrentUser }) {
-  const [profile, resume] = await Promise.all([
+  const [profile, resume, counts] = await Promise.all([
     db.studentProfile.findUnique({ where: { userId: user.id }, select: { userId: true } }),
     db.resume.findFirst({
       where: { userId: user.id, replacedAt: null, deletedAt: null },
       select: { id: true },
     }),
+    countRequests(user),
   ]);
+  const open = counts.PENDING + counts.ACCEPTED;
   const ready = Boolean(profile && resume);
   return (
     <>
@@ -71,19 +75,52 @@ async function StudentSummary({ user }: { user: CurrentUser }) {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Find alumni</h2>
+            <h2>Referrals</h2>
           </CardTitle>
           <CardDescription>
-            Search verified alumni by company or skill. Referral requests are coming next.
+            {open > 0 || counts.REFERRED > 0
+              ? `${open} open ${open === 1 ? "request" : "requests"}, ${counts.REFERRED} referred.`
+              : "Search verified alumni by company or skill, then ask them for a referral."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <Link href="/alumni">Browse alumni</Link>
+            <Link href="/alumni?open=1">Find alumni</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/referrals">Your requests</Link>
           </Button>
         </CardContent>
       </Card>
     </>
+  );
+}
+
+async function AlumniReferralSummary({ user }: { user: CurrentUser }) {
+  const [approved, counts] = await Promise.all([isApprovedAlumni(user.id), countRequests(user)]);
+  if (!approved && counts.PENDING + counts.ACCEPTED === 0) return null;
+  const waiting = counts.PENDING;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <h2>Referral requests</h2>
+          {waiting > 0 ? <Badge>{waiting} new</Badge> : null}
+        </CardTitle>
+        <CardDescription>
+          {waiting > 0
+            ? `${waiting} ${waiting === 1 ? "student is" : "students are"} waiting for your answer.`
+            : counts.ACCEPTED > 0
+              ? `You accepted ${counts.ACCEPTED} ${counts.ACCEPTED === 1 ? "request" : "requests"}. Mark them as referred once you submit them.`
+              : "No requests are waiting for you."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button asChild variant={waiting > 0 ? "default" : "outline"}>
+          <Link href="/referrals/inbox">Open requests</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -103,7 +103,7 @@ export default async function AlumniDirectoryPage({ searchParams }: PageProps<"/
         <ul className="grid gap-4 md:grid-cols-2">
           {result.entries.map((entry) => (
             <li key={entry.userId}>
-              <AlumniCard entry={entry} />
+              <AlumniCard entry={entry} canAsk={user.role === "STUDENT"} />
             </li>
           ))}
         </ul>
@@ -134,7 +134,7 @@ export default async function AlumniDirectoryPage({ searchParams }: PageProps<"/
   );
 }
 
-function AlumniCard({ entry }: { entry: DirectoryEntry }) {
+function AlumniCard({ entry, canAsk }: { entry: DirectoryEntry; canAsk: boolean }) {
   return (
     <Card className="h-full">
       <CardHeader>
@@ -193,6 +193,16 @@ function AlumniCard({ entry }: { entry: DirectoryEntry }) {
             LinkedIn profile
             <span className="sr-only"> of {entry.name ?? "this alumnus"} (opens in a new tab)</span>
           </a>
+        ) : null}
+        {canAsk && entry.openToReferrals ? (
+          <div>
+            <Button asChild size="sm">
+              <Link href={`/referrals/new?to=${entry.userId}`}>
+                Ask for a referral
+                <span className="sr-only"> from {entry.name ?? "this alumnus"}</span>
+              </Link>
+            </Button>
+          </div>
         ) : null}
       </CardContent>
     </Card>
