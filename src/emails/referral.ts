@@ -73,3 +73,27 @@ ${noteHtml}
     ),
   };
 }
+
+/** To the student: the alumnus did not answer in time, so the request expired. */
+export function referralExpiredEmail(
+  to: string,
+  request: { alumnusName: string; roleTitle: string; company: string; days: number },
+  appUrl: string,
+): EmailMessage {
+  const page = `${appUrl}/referrals`;
+  const directory = `${appUrl}/alumni?open=1`;
+  const subject = `Your referral request to ${request.alumnusName} expired`;
+  const summary = `${request.alumnusName} did not answer your request for the ${request.roleTitle} role at ${request.company} within ${request.days} days, so it has expired. Your resume is no longer shared with them.`;
+  const next = "You can ask them again, or ask another alumnus.";
+  return {
+    to,
+    subject,
+    text: `${summary}\n\n${next}\n\nFind alumni: ${directory}\nSee your requests: ${page}`,
+    html: emailLayout(
+      subject,
+      `<p>${escapeHtml(summary)}</p>
+<p>${escapeHtml(next)}</p>
+<p><a href="${escapeHtml(directory)}">Find alumni</a> · <a href="${escapeHtml(page)}">See your requests</a></p>`,
+    ),
+  };
+}

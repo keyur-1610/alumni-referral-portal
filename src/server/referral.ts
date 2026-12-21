@@ -1,6 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { ReferralStatus } from "@/generated/prisma/enums";
-import { newReferralRequestEmail, referralUpdateEmail } from "@/emails/referral";
+import {
+  newReferralRequestEmail,
+  referralExpiredEmail,
+  referralUpdateEmail,
+} from "@/emails/referral";
 import { db, type DbClient } from "@/lib/db";
 import { sendEmail as defaultSendEmail, type SendEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
@@ -9,6 +13,7 @@ import { fail, fieldErrorsFrom, isUniqueViolation, ok, type Result } from "@/lib
 import {
   ADMIN_REFERRAL_PAGE_SIZE,
   type AdminReferralFilter,
+  EXPIRE_AFTER_DAYS,
   referralRequestSchema,
   referralResponseSchema,
   STALE_AFTER_DAYS,
@@ -34,6 +39,59 @@ export const MAX_OPEN_REQUESTS = 10;
 export const LIST_LIMIT = 100;
 
 const NOT_AVAILABLE = "This alumnus is not taking referral requests right now.";
+const DAY = 24 * 60 * 60 * 1000;
+/** Statuses whose resume is no longer shared with the alumnus, and which leave the inbox. */
+const HIDDEN_FROM_ALUMNUS: ReferralStatus[] = ["WITHDRAWN", "EXPIRED"];
+
+/**
+ * Closes requests that have waited more than EXPIRE_AFTER_DAYS for the alumnus and emails
+ * each student. There is no scheduler, so this runs before referral reads and writes; each
+ * row changes once even if two calls race, so a student is emailed once.
+ */
+export async function expireOverdueReferrals(deps: ReferralDeps = defaultDeps()): Promise<number> {
+  const now = deps.now();
+  const expired = await deps.db.referralRequest.updateManyAndReturn({
+    where: {
+      status: "PENDING",
+      createdAt: { lt: new Date(now.getTime() - EXPIRE_AFTER_DAYS * DAY) },
+    },
+    data: { status: "EXPIRED", closedAt: now },
+    select: { id: true },
+  });
+  if (expired.length === 0) return 0;
+
+  const rows = await deps.db.referralRequest.findMany({
+    where: { id: { in: expired.map((row) => row.id) }, student: { deletedAt: null } },
+    select: {
+      roleTitle: true,
+      company: true,
+      student: { select: { email: true } },
+      alumnus: { select: { name: true } },
+    },
+  });
+  for (const row of rows) {
+    await sendSafely(
+      deps.sendEmail,
+      referralExpiredEmail(
+        row.student.email,
+        {
+          alumnusName: row.alumnus.name ?? "The alumnus",
+          roleTitle: row.roleTitle,
+          company: row.company,
+          days: EXPIRE_AFTER_DAYS,
+        },
+        deps.appUrl,
+      ),
+      "referral expired",
+    );
+  }
+  return expired.length;
+}
+
+/** Runs the expiry first, for functions that take only a database client. */
+async function expireWith(client: DbClient, now?: () => Date): Promise<void> {
+  await expireOverdueReferrals({ ...defaultDeps(), db: client, ...(now ? { now } : {}) });
+}
 
 async function sendSafely(send: SendEmail, message: Parameters<SendEmail>[0], what: string) {
   try {
@@ -85,6 +143,7 @@ export async function getRequestFormContext(
   if (!/^[0-9a-f-]{36}$/i.test(alumniId)) return { ok: false, reason: "NOT_AVAILABLE" };
   const referrer = await findReferrer(client, alumniId);
   if (!referrer) return { ok: false, reason: "NOT_AVAILABLE" };
+  await expireWith(client);
 
   const [profile, resume, openWithThis, openTotal] = await Promise.all([
     client.studentProfile.findUnique({ where: { userId: student.id }, select: { userId: true } }),
@@ -150,6 +209,8 @@ export async function createReferralRequest(
   if (!profile) return fail("Fill in your profile before asking for a referral.");
   if (!resume) return fail("Upload your resume before asking for a referral.");
   if (!referrer) return fail(NOT_AVAILABLE);
+  // Expired requests no longer count as open.
+  await expireOverdueReferrals(deps);
 
   const [openWithThis, openTotal] = await Promise.all([
     deps.db.referralRequest.count({
@@ -230,6 +291,7 @@ export async function withdrawReferralRequest(
   if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) {
     return fail("This request no longer exists.");
   }
+  await expireWith(deps.db, deps.now);
   const now = deps.now();
   const updated = await deps.db.referralRequest.updateMany({
     where: { id: requestId, studentId: student.id, status: { in: OPEN_STATUSES } },
@@ -262,6 +324,8 @@ export async function respondToReferralRequest(
   }
   const { requestId, action, note } = parsed.data;
   const transition = TRANSITIONS[action];
+  // An overdue request expires here rather than being accepted late.
+  await expireOverdueReferrals(deps);
   const now = deps.now();
 
   // The status check sits in the WHERE clause, so a double click or two tabs
@@ -276,7 +340,7 @@ export async function respondToReferralRequest(
     },
   });
   if (updated.count !== 1) {
-    return fail("This request was already answered, withdrawn or no longer exists.");
+    return fail("This request was already answered, withdrawn, expired or no longer exists.");
   }
 
   const request = await deps.db.referralRequest.findUnique({
@@ -318,7 +382,7 @@ export type SentRequest = {
   responseNote: string | null;
   createdAt: Date;
   respondedAt: Date | null;
-  alumnus: { name: string | null; jobTitle: string | null };
+  alumnus: { id: string; name: string | null; jobTitle: string | null };
   resume: { id: string; fileName: string; available: boolean };
 };
 
@@ -328,6 +392,7 @@ export async function listSentRequests(
   client: DbClient = db,
 ): Promise<SentRequest[]> {
   const student = assertRole(actor, ["STUDENT"]);
+  await expireWith(client);
   const rows = await client.referralRequest.findMany({
     where: { studentId: student.id },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -342,14 +407,20 @@ export async function listSentRequests(
       responseNote: true,
       createdAt: true,
       respondedAt: true,
-      alumnus: { select: { name: true, alumniProfile: { select: { jobTitle: true } } } },
+      alumnus: {
+        select: { id: true, name: true, alumniProfile: { select: { jobTitle: true } } },
+      },
       resume: { select: { id: true, fileName: true, deletedAt: true } },
     },
   });
   return sortOpenFirst(
     rows.map(({ alumnus, resume, ...row }) => ({
       ...row,
-      alumnus: { name: alumnus.name, jobTitle: alumnus.alumniProfile?.jobTitle ?? null },
+      alumnus: {
+        id: alumnus.id,
+        name: alumnus.name,
+        jobTitle: alumnus.alumniProfile?.jobTitle ?? null,
+      },
       resume: { id: resume.id, fileName: resume.fileName, available: resume.deletedAt === null },
     })),
   );
@@ -378,16 +449,21 @@ export type ReceivedRequest = {
 };
 
 /**
- * Requests sent to this alumnus, open ones first. Withdrawn requests are left out:
- * the student took them back, and their resume is no longer shared.
+ * Requests sent to this alumnus, open ones first. Withdrawn and expired requests are left
+ * out: they are closed without the alumnus, and the resume is no longer shared.
  */
 export async function listReceivedRequests(
   actor: CurrentUser | null,
   client: DbClient = db,
 ): Promise<ReceivedRequest[]> {
   const alumnus = assertRole(actor, ["ALUMNI"]);
+  await expireWith(client);
   const rows = await client.referralRequest.findMany({
-    where: { alumniId: alumnus.id, status: { not: "WITHDRAWN" }, student: { deletedAt: null } },
+    where: {
+      alumniId: alumnus.id,
+      status: { notIn: HIDDEN_FROM_ALUMNUS },
+      student: { deletedAt: null },
+    },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: LIST_LIMIT,
     select: {
@@ -449,6 +525,7 @@ export async function countRequests(
   client: DbClient = db,
 ): Promise<Record<ReferralStatus, number>> {
   const user = assertRole(actor, ["STUDENT", "ALUMNI"]);
+  await expireWith(client);
   const groups = await client.referralRequest.groupBy({
     by: ["status"],
     where:
@@ -463,19 +540,21 @@ export async function countRequests(
     DECLINED: 0,
     REFERRED: 0,
     WITHDRAWN: 0,
+    EXPIRED: 0,
   };
   for (const group of groups) counts[group.status] = group._count._all;
   return counts;
 }
 
-/** True if `alumniId` received a request with this resume that the student has not withdrawn. */
+/** True if `alumniId` received a request with this resume that is not withdrawn or expired. */
 export async function canAlumnusSeeResume(
   alumniId: string,
   resumeId: string,
   client: DbClient = db,
 ): Promise<boolean> {
+  await expireWith(client);
   const request = await client.referralRequest.findFirst({
-    where: { alumniId, resumeId, status: { not: "WITHDRAWN" } },
+    where: { alumniId, resumeId, status: { notIn: HIDDEN_FROM_ALUMNUS } },
     select: { id: true },
   });
   return request !== null;
@@ -483,8 +562,6 @@ export async function canAlumnusSeeResume(
 
 // ---------------------------------------------------------------------------
 // Admin overview (read-only)
-
-const DAY = 24 * 60 * 60 * 1000;
 
 /** Waiting for the alumnus for longer than STALE_AFTER_DAYS. */
 function staleWhere(now: Date): Prisma.ReferralRequestWhereInput {
@@ -524,6 +601,7 @@ export async function listReferralsForAdmin(
   deps: Pick<ReferralDeps, "db" | "now"> = defaultDeps(),
 ): Promise<AdminReferralPage> {
   assertRole(actor, ["ADMIN"]);
+  await expireWith(deps.db, deps.now);
   const now = deps.now();
   const person = filter.person
     ? ({ contains: filter.person, mode: "insensitive" } as const)
@@ -598,6 +676,7 @@ export async function referralStats(
   deps: Pick<ReferralDeps, "db" | "now"> = defaultDeps(),
 ): Promise<ReferralStats> {
   assertRole(actor, ["ADMIN"]);
+  await expireWith(deps.db, deps.now);
   const now = deps.now();
   const [groups, sentLastWeek, stale] = await Promise.all([
     deps.db.referralRequest.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -612,6 +691,7 @@ export async function referralStats(
     DECLINED: 0,
     REFERRED: 0,
     WITHDRAWN: 0,
+    EXPIRED: 0,
   };
   for (const group of groups) byStatus[group.status] = group._count._all;
   return { byStatus, sentLastWeek, stale };
