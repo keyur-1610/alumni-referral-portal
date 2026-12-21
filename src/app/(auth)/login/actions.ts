@@ -43,7 +43,13 @@ export async function requestLoginCode(_prev: FormState, formData: FormData): Pr
     // form never reveals which accounts exist.
     if (!(error instanceof AuthError) || error.type !== "AccessDenied") {
       if (error instanceof AuthError) {
-        console.error("Login code request failed", error.type);
+        // Auth.js keeps our error under cause.err, e.g. "Email send failed: EAUTH".
+        const cause = (error.cause as { err?: unknown } | undefined)?.err;
+        console.error(
+          "Login code request failed",
+          error.type,
+          cause instanceof Error ? cause.message : "",
+        );
         return { status: "error", message: "We could not send the code. Please try again." };
       }
       throw error;

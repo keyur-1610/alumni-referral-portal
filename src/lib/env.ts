@@ -10,8 +10,15 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
     AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters"),
     APP_URL: z.url(),
-    EMAIL_TRANSPORT: z.enum(["outbox", "resend"]),
+    // "outbox" writes to a local file; "resend" and "smtp" send real email.
+    EMAIL_TRANSPORT: z.enum(["outbox", "resend", "smtp"]),
     RESEND_API_KEY: z.string().optional(),
+    // Any SMTP server when EMAIL_TRANSPORT=smtp (e.g. Gmail with an app password). Empty means unset.
+    SMTP_HOST: emptyAsUnset(z.string().min(1).optional()),
+    // 465 = TLS from the start; 587 (or 25) = upgraded with STARTTLS.
+    SMTP_PORT: emptyAsUnset(z.coerce.number().int().min(1).max(65535).default(465)),
+    SMTP_USER: emptyAsUnset(z.string().min(1).optional()),
+    SMTP_PASS: emptyAsUnset(z.string().min(1).optional()),
     EMAIL_FROM: z.string().min(1),
     ADMIN_EMAILS: z
       .string()
@@ -48,6 +55,17 @@ export const envSchema = z
         path: ["RESEND_API_KEY"],
         message: "RESEND_API_KEY is required when EMAIL_TRANSPORT=resend",
       });
+    }
+    if (env.EMAIL_TRANSPORT === "smtp") {
+      for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS"] as const) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `${key} is required when EMAIL_TRANSPORT=smtp`,
+          });
+        }
+      }
     }
     if (env.STORAGE_DRIVER === "s3") {
       for (const key of [
