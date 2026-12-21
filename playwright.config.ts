@@ -9,6 +9,7 @@ export const E2E_DIRECTORY_ADMIN_EMAIL = "directory-admin@e2e.test";
 export const E2E_REFERRAL_ADMIN_EMAIL = "referral-admin@e2e.test";
 export const E2E_INTERVIEW_ADMIN_EMAIL = "interview-admin@e2e.test";
 export const E2E_OVERVIEW_ADMIN_EMAIL = "overview-admin@e2e.test";
+export const E2E_EXPIRY_ADMIN_EMAIL = "expiry-admin@e2e.test";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -46,6 +47,7 @@ export default defineConfig({
         E2E_REFERRAL_ADMIN_EMAIL,
         E2E_INTERVIEW_ADMIN_EMAIL,
         E2E_OVERVIEW_ADMIN_EMAIL,
+        E2E_EXPIRY_ADMIN_EMAIL,
       ].join(","),
       UPLOAD_DIR: ".uploads/e2e",
     },
